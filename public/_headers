@@ -56,6 +56,19 @@
 /*.html
   Cache-Control: no-cache
 
+# Public icons and images may be shown by other sites (the Claude and ChatGPT directories show our
+# icon from its URL). A page with Cross-Origin-Embedder-Policy: require-corp only displays a
+# cross-origin image that opts in with Cross-Origin-Resource-Policy: cross-origin.
+/*.png
+  Cross-Origin-Resource-Policy: cross-origin
+  Access-Control-Allow-Origin: *
+/*.svg
+  Cross-Origin-Resource-Policy: cross-origin
+  Access-Control-Allow-Origin: *
+/*.ico
+  Cross-Origin-Resource-Policy: cross-origin
+  Access-Control-Allow-Origin: *
+
 # MCP Registry domain proof (docs/DEPLOY.md): the public key the registry checks over HTTP.
 /.well-known/mcp-registry-auth
   Content-Type: text/plain; charset=utf-8
