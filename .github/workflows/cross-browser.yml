@@ -4,13 +4,18 @@ name: Cross-browser
 on:
   pull_request:
   schedule:
-    - cron: '17 6 * * *' # daily, post-deploy smoke against production
+    - cron: '17 6 * * *' # daily, builds the default branch and tests it on the runner (no Cloudflare)
   workflow_dispatch:
     inputs:
       base_url:
-        description: 'URL to test (e.g. a Workers Builds preview). Empty = production.'
+        description: 'RARE, MANUAL, COSTS WORKER QUOTA: test this deployed URL instead of the local build. Empty = build this ref and test it on the runner (the normal case).'
         required: false
         default: ''
+      allow_remote:
+        description: 'Required (true) to use base_url on production or *.workers.dev; every request counts against the Workers Free 100k/day limit.'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -37,13 +42,17 @@ jobs:
           - project: mobile-chrome
             browser: chromium
     env:
-      # PRs: empty -> Playwright builds and serves the local checkout. Otherwise the target URL.
-      # (Not `pull_request && '' || ...`: '' is falsy in expressions, so that form always fell
-      # through to production and PR runs never tested the PR.)
-      E2E_BASE_URL: >-
-        ${{ github.event_name != 'pull_request' &&
-        (inputs.base_url || 'https://room-planner.andrechek.com') || '' }}
+      # Empty (always, except a deliberate manual run with base_url): Playwright builds this ref and
+      # serves it with `wrangler dev --local` on the runner (webkit: `astro preview`). Nothing reaches
+      # Cloudflare. A remote target counts against the Workers Free quota: see the guard step.
+      E2E_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.base_url || '' }}
     steps:
+      - name: Refuse a remote target without allow_remote
+        if: env.E2E_BASE_URL != '' && inputs.allow_remote != true
+        run: |
+          echo "::error::base_url ${E2E_BASE_URL} would send the whole suite to a deployed Worker (Workers Free: 100k requests/day, previews included). Leave base_url empty to test this ref locally, or set allow_remote to true if you really mean it."
+          exit 1
+
       - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
@@ -95,10 +104,7 @@ jobs:
           done
           exit 1
 
-      # Remote target (schedule/dispatch): ride out a brief outage or network blip before testing,
-      # so only a site that stays down fails the run. Each failing test also gets one retry
-      # (playwright.config.ts: retries 1 on CI); a test that passes on retry is reported as flaky,
-      # not failed.
+      # Remote target (manual, allow_remote only): ride out a brief blip before testing.
       - name: Wait for ${{ env.E2E_BASE_URL }} to respond
         if: env.E2E_BASE_URL != ''
         run: >-

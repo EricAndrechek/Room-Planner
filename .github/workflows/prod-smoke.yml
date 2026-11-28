@@ -1,0 +1,71 @@
+name: Production smoke
+
+# The ONLY thing that touches production. The full Playwright suites run on the runner against a
+# local `wrangler dev` (ci.yml, cross-browser.yml); production is on Workers Free (100k requests a
+# day, account-wide), so this makes under 20 requests. Fails only on a real outage or regression.
+on:
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+    inputs:
+      site:
+        description: 'Origin to smoke (default production). Counts against Workers quota: keep it rare.'
+        required: false
+        default: 'https://room-planner.andrechek.com'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SITE: ${{ inputs.site || 'https://room-planner.andrechek.com' }}
+    steps:
+      - name: Smoke ${{ env.SITE }}
+        shell: bash
+        run: |
+          set -u
+          fail=0
+          n=0
+          bad() { echo "::error::$*"; fail=1; }
+          # curl with retries for blips; prints body to $out, returns status in $code.
+          req() {
+            n=$((n + 1))
+            code=$(curl -sS --retry 3 --retry-all-errors --retry-delay 5 --max-time 30 \
+              -o out.txt -w '%{http_code}' "$@") || code=000
+          }
+          want() { # want <status> <what>
+            [ "$code" = "$1" ] || bad "$2: expected $1, got $code"
+          }
+
+          req "$SITE/";                      want 200 "/"
+          grep -qi '<title>[^<]*room planner' out.txt || bad "/ has no Room Planner <title>"
+          req "$SITE/agents/";               want 200 "/agents/"
+          req "$SITE/llms.txt";              want 200 "/llms.txt"
+          req "$SITE/.well-known/mcp/server-card.json"; want 200 "static server card"
+          req "$SITE/mcp/server-card";       want 200 "/mcp/server-card"
+          grep -q '"remotes"' out.txt || bad "/mcp/server-card has no remotes"
+
+          H=(-H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-06-18')
+          req "${H[@]}" -X POST "$SITE/mcp" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"prod-smoke","version":"1"}}}'
+          want 200 "POST /mcp initialize"
+          grep -q '"serverInfo"' out.txt || bad "initialize returned no serverInfo"
+          req "${H[@]}" -X POST "$SITE/mcp" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+          want 200 "POST /mcp tools/list"
+          tools=$(grep -o '"name":"[a-z_]*"' out.txt | sort -u | wc -l | tr -d ' ')
+          [ "$tools" -ge 3 ] || bad "tools/list: expected at least 3 names, found $tools"
+          grep -q 'create_plan' out.txt && grep -q 'read_plan' out.txt || bad "tools/list is missing create_plan/read_plan"
+
+          # A small readable plan (the #p= format) read through the REST API.
+          req -G --data-urlencode 'p=ft;room:Bedroom:12x11;door:bottom:8:3;window:top:4:4;item:Queen_bed:5x6.7@6,3.35' "$SITE/api/plan"
+          want 200 "GET /api/plan?p="
+          grep -q '"issues"' out.txt || bad "/api/plan returned no issues field"
+
+          req "$SITE/definitely-not-a-page-$RANDOM/"; want 404 "404 page"
+
+          echo "requests made: $n"
+          [ "$n" -le 20 ] || bad "made $n requests (budget 20)"
+          exit $fail

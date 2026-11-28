@@ -600,7 +600,7 @@ test.describe('plan viewer', () => {
   });
 });
 
-// --- /mcp over HTTP (wrangler dev or a preview) ----------------------------------------------------
+// --- /mcp over HTTP (wrangler dev) ----------------------------------------------------
 
 test.describe('the /mcp endpoint', () => {
   test.describe.configure({ mode: 'serial' });

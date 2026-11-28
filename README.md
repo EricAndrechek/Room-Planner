@@ -177,9 +177,10 @@ Open [http://localhost:4321](http://localhost:4321) in your browser.
 | `pnpm dev:worker`  | Build, then serve `dist/` locally with `wrangler dev`                                                |
 | `pnpm deploy`      | Deploys, then pings IndexNow (normally done by Workers Builds; see [docs/DEPLOY.md](docs/DEPLOY.md)) |
 
-To run the e2e suite against an already-running server (for example `wrangler dev`
-on port 8787, which also exercises the CSP headers), set `E2E_BASE_URL`:
-`E2E_BASE_URL=http://localhost:8787 pnpm test:e2e`.
+The e2e suite builds and serves the app with `wrangler dev --local` (the real Worker, CSP headers
+included; no Cloudflare traffic). To test an already-running local server instead, set
+`E2E_BASE_URL`, for example `E2E_BASE_URL=http://localhost:8787 pnpm test:e2e`. Never aim the suite at
+production or a preview (Workers Free quota; see docs/TESTING.md).
 
 The public site URL used for canonical links, Open Graph tags, the sitemap and
 `robots.txt` comes from `SITE_URL` at build time (default

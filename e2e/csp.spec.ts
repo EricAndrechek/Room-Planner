@@ -2,8 +2,11 @@ import { expect, test } from '@playwright/test';
 import { isProblem } from './problems';
 
 // Only meaningful against a server that applies public/_headers (e.g. `wrangler dev`):
-//   E2E_BASE_URL=http://localhost:8787 pnpm test:e2e
-test.skip(!process.env.E2E_BASE_URL, 'needs E2E_BASE_URL (a server that serves _headers)');
+// the default web server (`wrangler dev`, E2E_WORKER) or an E2E_BASE_URL you started yourself.
+test.skip(
+  !process.env.E2E_BASE_URL && !process.env.E2E_WORKER,
+  'needs a server that serves _headers (not astro preview)',
+);
 // WebKit (unlike Chromium/Firefox) does not exempt http://localhost from `upgrade-insecure-requests`,
 // so it upgrades every subresource to https and fails with TLS errors. Real https hosts are fine.
 test.skip(
