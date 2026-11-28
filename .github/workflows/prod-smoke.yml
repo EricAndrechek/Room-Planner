@@ -6,6 +6,9 @@ name: Production smoke
 on:
   schedule:
     - cron: '30 6 * * *'
+  # Only when this file changes (a PR editing the smoke checks it once).
+  pull_request:
+    paths: ['.github/workflows/prod-smoke.yml']
   workflow_dispatch:
     inputs:
       site:
