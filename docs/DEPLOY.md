@@ -84,8 +84,7 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8787/mcp --transport 
 ```
 
 `e2e/mcp.spec.ts` runs its `/mcp` tests (a real call, CORS, 405/404 and a 429 burst) against the
-`wrangler dev --local` server Playwright starts by default, in CI too. `astro preview` has no Worker,
-so they skip there (`E2E_SERVER=preview`). `MCP_SHOTS_DIR=<dir>` saves screenshots of the plan viewer.
+`wrangler dev --local` server Playwright starts by default (over https, all browsers), in CI too. `MCP_SHOTS_DIR=<dir>` saves screenshots of the plan viewer.
 
 ### MCP Registry releases
 

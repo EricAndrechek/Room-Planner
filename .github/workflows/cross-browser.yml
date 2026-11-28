@@ -43,7 +43,7 @@ jobs:
             browser: chromium
     env:
       # Empty (always, except a deliberate manual run with base_url): Playwright builds this ref and
-      # serves it with `wrangler dev --local` on the runner (webkit: `astro preview`). Nothing reaches
+      # serves it with `wrangler dev --local` on the runner over https. Nothing reaches
       # Cloudflare. A remote target counts against the Workers Free quota: see the guard step.
       E2E_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.base_url || '' }}
     steps:

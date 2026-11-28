@@ -34,19 +34,19 @@ you can run here), `firefox`, `mobile-safari` (iPhone 15, WebKit, touch), `mobil
 
 ### Servers
 
-Playwright builds, then starts `wrangler dev --local` (port 43291) for chromium and firefox. WebKit
-cannot use it: unlike Chromium and Firefox it does not exempt `http://localhost` from the CSP's
-`upgrade-insecure-requests`, so every subresource would be upgraded to https and fail. The `webkit`
-and `mobile-safari` projects therefore run on `astro preview` (static only; the Worker, header and CSP
-specs run in chromium and firefox). Which servers start follows the `--project` flags you pass (none:
-both). `E2E_SERVER=preview` forces `astro preview` for everything (then the Worker specs skip).
+Playwright builds, then starts one server for every project: `wrangler dev --local` on
+`https://localhost:43291`, with wrangler's own self-signed certificate (generated at start, nothing
+committed; Playwright runs with `ignoreHTTPSErrors`). HTTPS matters for WebKit: unlike Chromium and
+Firefox it does not exempt `http://localhost` from the CSP's `upgrade-insecure-requests`, so over
+plain http every subresource would be upgraded to https and fail. Over https the Worker, header, CSP
+and service-worker specs run on all five projects.
 
 `E2E_BASE_URL` skips the web server and tests a server you started yourself (for example
 `pnpm dev:worker`). Do not point it at production or a `*.workers.dev` preview: that spends Workers
 Free quota (100k requests a day for the whole account), and a full suite can burn a third of it.
 
 ```sh
-E2E_BASE_URL=http://localhost:8787 pnpm test:e2e   # after: pnpm dev:worker
+E2E_BASE_URL=http://localhost:8787 pnpm test:e2e   # plain http: WebKit specs that need https skip   # after: pnpm dev:worker
 ```
 
 In GitHub, Actions > Cross-browser > Run workflow tests the chosen ref locally. `base_url` is rare,

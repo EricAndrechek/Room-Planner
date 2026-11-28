@@ -3,8 +3,8 @@ import { isProblem, withoutOfflineNoise } from './problems';
 import { isNarrow, openStep } from './ui';
 import fs from 'node:fs';
 
-// Service workers and offline mode, in every engine; this runs against `astro preview`
-// by default and against `wrangler dev` (which applies public/_headers) via E2E_BASE_URL.
+// Service workers and offline mode, in every engine; this runs against `wrangler dev`
+// (which applies public/_headers) by default, or a server you start yourself via E2E_BASE_URL.
 
 const legacyLink: string = JSON.parse(
   fs.readFileSync(
