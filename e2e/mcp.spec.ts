@@ -11,7 +11,7 @@ import { storedDims, storedOpenings, storedPieces, workingPlan } from './storage
 // - a link the server makes opens in the real app as the same plan;
 // - the MCP Apps plan viewer, driven by a minimal host that speaks the postMessage protocol;
 // - the /mcp endpoint over HTTP, when the target serves it (`wrangler dev` or a preview, through
-//   E2E_BASE_URL; `astro preview` has no Worker).
+//   E2E_BASE_URL).
 
 /** The viewer as the server serves it, built from source (as the Worker's build does). */
 let viewer: Promise<string> | undefined;
@@ -613,7 +613,7 @@ test.describe('the /mcp endpoint', () => {
       'HTTP only: one project is enough',
     );
     const card = await request.get('/mcp/server-card');
-    test.skip(card.status() !== 200, 'This server has no Worker (astro preview)');
+    test.skip(card.status() !== 200, 'This server has no Worker');
   });
 
   const rpc = (method: string, params: object = {}, id = 1) => ({

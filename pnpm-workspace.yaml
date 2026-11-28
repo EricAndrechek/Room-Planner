@@ -3,4 +3,4 @@ allowBuilds:
   workerd: true
   sharp: true
 minimumReleaseAgeExclude:
-  - '@wave-rf/cloudflare-md-router@0.5.0'
+  - '@wave-rf/cloudflare-md-router@0.5.0 || 0.6.0'
