@@ -7,7 +7,7 @@ import { PATHS, SKILL, markdownPath, registry as server } from '../scripts/disco
 // Discovery for agents (docs/DEPLOY.md, "Discovery for agents"): every file an agent or crawler
 // may look for, fetched from the server under test, parsed, and checked against each other, so
 // the URLs and the version agree everywhere. Headers (content types, CORS, Link) are only checked
-// where `public/_headers` applies: a Worker (`wrangler dev` or a preview, via E2E_BASE_URL), not
+// where `public/_headers` applies: a Worker (`wrangler dev`, the default e2e server), not
 // `astro preview`. The links in the files name the canonical site; they are fetched here.
 
 test.describe.configure({ mode: 'serial' });

@@ -83,9 +83,9 @@ pnpm exec wrangler deploy --dry-run --outdir /tmp/out   # validate config and bu
 npx @modelcontextprotocol/inspector --cli http://localhost:8787/mcp --transport http --method tools/list
 ```
 
-Against `wrangler dev` (or a preview, via `E2E_BASE_URL`) `e2e/mcp.spec.ts` also runs its `/mcp`
-tests: a real call, CORS, 405/404 and a 429 burst. `astro preview` has no Worker, so they skip
-there. `MCP_SHOTS_DIR=<dir>` saves screenshots of the plan viewer.
+`e2e/mcp.spec.ts` runs its `/mcp` tests (a real call, CORS, 405/404 and a 429 burst) against the
+`wrangler dev --local` server Playwright starts by default, in CI too. `astro preview` has no Worker,
+so they skip there (`E2E_SERVER=preview`). `MCP_SHOTS_DIR=<dir>` saves screenshots of the plan viewer.
 
 ### MCP Registry releases
 
@@ -152,8 +152,10 @@ Every file below is built from one source, so URLs and versions can't drift. The
 `SITE_URL` in `astro.config.mjs`; the server's name and version come from `server.json`; the paths,
 the Markdown twins, the API catalog and security.txt come from `scripts/discovery.mjs`.
 `e2e/discovery.spec.ts` fetches all of them, parses them and checks they agree with each other. It
-runs locally under `astro preview`, where the header checks are skipped, and fully against a
-preview: run `cross-browser.yml` with `base_url`.
+runs fully, header checks included, against the `wrangler dev --local` server Playwright starts.
+Never run full suites against production or a preview: Workers Free allows 100k requests a day for
+the whole account and `/`, the pages, `/mcp*`, `/api/*` and `/.well-known/search` all count.
+Production gets only `.github/workflows/prod-smoke.yml` (daily, under 20 requests).
 
 | URL                                                                                                                            | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Source of truth                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

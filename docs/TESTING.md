@@ -2,13 +2,20 @@
 
 ## What runs where
 
-| Where                                 | What                                                                    | Blocks merge? |
-| ------------------------------------- | ----------------------------------------------------------------------- | ------------- |
-| `.github/workflows/ci.yml` (job `ci`) | check, lint, test, build, Playwright **chromium** only                  | yes (ruleset) |
-| `.github/workflows/cross-browser.yml` | Playwright `webkit`, `firefox`, `mobile-safari`, `mobile-chrome`        | no (advisory) |
-| cross-browser on `pull_request`       | against the PR's local build (Playwright starts `astro preview`)        |               |
-| cross-browser on daily `schedule`     | against production, `https://room-planner.andrechek.com` (smoke)        |               |
-| cross-browser on `workflow_dispatch`  | production, or the `base_url` input (e.g. a Workers Builds preview URL) |               |
+| Where                                                                  | What                                                                                         | Blocks merge? |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------- |
+| `.github/workflows/ci.yml` (job `ci`)                                  | check, lint, test, build, Playwright **chromium** only                                       | yes (ruleset) |
+| `.github/workflows/cross-browser.yml`                                  | Playwright `webkit`, `firefox`, `mobile-safari`, `mobile-chrome`                             | no (advisory) |
+| cross-browser on `pull_request`, daily `schedule`, `workflow_dispatch` | the checked-out ref, built and served on the runner (never Cloudflare)                       |               |
+| `.github/workflows/prod-smoke.yml`                                     | daily + manual: fewer than 20 curl requests against production (home, agents, MCP, API, 404) | no            |
+
+**Full suites never run against Cloudflare.** The Worker is on Workers Free (100k requests a day,
+account-wide; every `run_worker_first` route counts, `*.workers.dev` previews included), and one full
+suite is tens of thousands of requests. So Playwright serves the real Worker and `dist/` locally with
+`wrangler dev --local` (workerd: `/mcp`, `/api/*`, `/.well-known/search`, the Markdown router and
+`_headers` behave as in production, no Cloudflare account or token). Production gets only
+`prod-smoke`. The `base_url` input of cross-browser is a rare manual escape hatch and is refused for
+any URL unless `allow_remote` is set.
 
 Never name a job in `cross-browser.yml` `ci`; the ruleset requires only `ci`.
 
@@ -17,7 +24,7 @@ Never name a job in `cross-browser.yml` `ci`; the ruleset requires only `ci`.
 ```sh
 pnpm exec playwright install --with-deps chromium webkit firefox   # once
 
-pnpm test:e2e                                  # chromium only (what CI requires)
+pnpm test:e2e                                  # chromium only (what CI requires), on wrangler dev
 pnpm test:e2e:all                              # every project, local build
 pnpm exec playwright test --project=webkit     # one project
 ```
@@ -25,30 +32,25 @@ pnpm exec playwright test --project=webkit     # one project
 Projects: `chromium`, `webkit` (desktop Safari engine; macOS WebKit is the closest to real Safari
 you can run here), `firefox`, `mobile-safari` (iPhone 15, WebKit, touch), `mobile-chrome` (Pixel 7).
 
-### Against a running server, preview URL or production
+### Servers
 
-`E2E_BASE_URL` skips the local web server:
+Playwright builds, then starts `wrangler dev --local` (port 43291) for chromium and firefox. WebKit
+cannot use it: unlike Chromium and Firefox it does not exempt `http://localhost` from the CSP's
+`upgrade-insecure-requests`, so every subresource would be upgraded to https and fail. The `webkit`
+and `mobile-safari` projects therefore run on `astro preview` (static only; the Worker, header and CSP
+specs run in chromium and firefox). Which servers start follows the `--project` flags you pass (none:
+both). `E2E_SERVER=preview` forces `astro preview` for everything (then the Worker specs skip).
+
+`E2E_BASE_URL` skips the web server and tests a server you started yourself (for example
+`pnpm dev:worker`). Do not point it at production or a `*.workers.dev` preview: that spends Workers
+Free quota (100k requests a day for the whole account), and a full suite can burn a third of it.
 
 ```sh
-E2E_BASE_URL=https://room-planner.andrechek.com pnpm test:e2e:all
-E2E_BASE_URL=https://<branch-slug>-room-planner.ericandr.workers.dev pnpm test:e2e:all
+E2E_BASE_URL=http://localhost:8787 pnpm test:e2e   # after: pnpm dev:worker
 ```
 
-`e2e/csp.spec.ts` only runs when `E2E_BASE_URL` is set, because only a server that applies
-`_headers` enforces the CSP. To check it locally against the real built headers:
-
-```sh
-pnpm build && pnpm exec wrangler dev --port 8787 &
-E2E_BASE_URL=http://localhost:8787 pnpm test:e2e:all
-```
-
-WebKit cannot run against `wrangler dev` over plain `http://localhost`: unlike Chromium and Firefox it
-does not exempt localhost from the CSP's `upgrade-insecure-requests`, so every subresource is
-upgraded to https and fails. WebKit projects therefore use the local `astro preview` build (no
-`_headers`, so the CSP spec is skipped) or an https URL (preview or production). Everything else
-runs under the real CSP.
-
-In GitHub, run the workflow by hand: Actions > Cross-browser > Run workflow, optionally with a URL.
+In GitHub, Actions > Cross-browser > Run workflow tests the chosen ref locally. `base_url` is rare,
+manual and costs Worker quota; it fails unless `allow_remote` is also true.
 
 ### Mobile projects
 
