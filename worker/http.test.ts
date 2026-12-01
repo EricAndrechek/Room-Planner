@@ -354,6 +354,24 @@ describe('HTTP', () => {
     expect(r.status).toBe(404);
   });
 
+  it('answers probes that POST to /api or to a page without throwing', async () => {
+    // A request whose target was an absolute URL arrives with that URL (seen from scanners).
+    const api = await call(
+      new Request('https://other.example/api', {
+        method: 'POST',
+        headers: { 'content-type': 'application/xml' },
+        body: '<x/>',
+      }),
+    );
+    expect(api.status).toBe(404);
+    expect(api.headers.get('content-type')).toBe('application/json');
+    for (const path of ['/xml', '/soap', '/']) {
+      const r = await call(new Request(`${ORIGIN}${path}`, { method: 'POST', body: '<x/>' }));
+      expect(r.status, path).toBe(405);
+      expect(r.headers.get('allow')).toBe('GET, HEAD');
+    }
+  });
+
   it('passes anything else to the assets', async () => {
     const r = await call(new Request(`${ORIGIN}/not-mcp`));
     expect(await r.text()).toBe('asset');

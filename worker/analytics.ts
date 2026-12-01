@@ -10,7 +10,8 @@
  * locally, the protocol version, the request's headers except credentials (`h_*`), Cloudflare's
  * network and location data for the request (`cf_*`), the environment, and the caller's IP as
  * `$ip` for PostHog's GeoIP, as for the website's own analytics. Never plan content, names,
- * labels or links. Events have no person profile.
+ * labels or links. A failed call adds the failing fields' paths and issue codes and the input's
+ * shape (keys, types, counts, lengths: never values). Events have no person profile.
  */
 import type { Issue, ToolStats } from './tools';
 
@@ -186,6 +187,17 @@ export interface RequestContext {
   now: number;
 }
 
+/**
+ * Why a call's input failed, without its content: failing field paths and issue codes, the shape
+ * of the input (keys, types, counts, lengths), and what was taken leniently (worker/input.ts).
+ */
+const inputProps = (stats?: ToolStats) => ({
+  ...(stats?.accepted?.length ? { input_accepted: stats.accepted } : {}),
+  ...(stats?.diag?.error_paths ? { error_paths: stats.diag.error_paths } : {}),
+  ...(stats?.diag?.error_codes ? { error_codes: stats.diag.error_codes } : {}),
+  ...(stats?.diag?.input_shape ? { input_shape: stats.diag.input_shape } : {}),
+});
+
 const severityCounts = (issues: Issue[] = []) => ({
   issues_error: issues.filter((i) => i.severity === 'error').length,
   issues_warning: issues.filter((i) => i.severity === 'warning').length,
@@ -251,6 +263,7 @@ export async function buildEvents(
           editable: a.stats?.editable ?? null,
           duration_ms: a.durationMs,
           ...severityCounts(a.stats?.issues),
+          ...inputProps(a.stats),
         });
       case 'tool_failed':
         return event('mcp_tool_called', {
@@ -272,6 +285,7 @@ export async function buildEvents(
           unit: a.stats?.unit ?? null,
           duration_ms: a.durationMs,
           ...severityCounts(a.stats?.issues),
+          ...inputProps(a.stats),
         });
       case 'rate_limited':
         return event('mcp_rate_limited', { transport: a.transport ?? 'mcp' });

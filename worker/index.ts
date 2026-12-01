@@ -5,7 +5,8 @@
  * `llms*.txt`, the other `/.well-known/*` files, `/openapi.json`) is served by the assets layer
  * without running this code.
  *
- * - `/mcp`, `/mcp/*`, `/api/*`: http.ts.
+ * - `/mcp`, `/mcp/*`, `/api`, `/api/*`: http.ts.
+ * - Anything else that is not GET or HEAD: 405 (pages are read-only).
  * - `/.well-known/search`: search.ts (Search for Agents over the site's pages).
  * - Pages: @wave-rf/cloudflare-md-router, which serves a page's Markdown twin (`/faq/` ->
  *   `/faq.md`) to `Accept: text/markdown` and to known LLM crawlers, the HTML otherwise with a
@@ -57,10 +58,23 @@ async function page(request: Request, env: Env, ctx: ExecutionContext): Promise<
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname === '/mcp' || pathname.startsWith('/mcp/') || pathname.startsWith('/api/')) {
+    if (
+      pathname === '/mcp' ||
+      pathname.startsWith('/mcp/') ||
+      pathname === '/api' ||
+      pathname.startsWith('/api/')
+    ) {
       return handleMcp(request, env, ctx);
     }
     if (pathname === PATHS.search) return handleSearch(request, env);
+    // Pages are read-only. Probes POST to them (`POST /xml`, `/soap`, an absolute-URL target
+    // such as `https://other.example/api`); answer those here rather than hand them to the assets.
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response('Method not allowed.\n', {
+        status: 405,
+        headers: { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
     return page(request, env, ctx);
   },
 } satisfies ExportedHandler<Env>;

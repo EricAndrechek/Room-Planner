@@ -166,19 +166,31 @@ export async function handleApi(
     return wantsMarkdown(request) ? { ...a, markdown: planMarkdown(outcome, origin) } : a;
   }
 
-  const refuse = (status: number, kind: ErrorKind, detail: string): ApiAnswer => {
-    record({ kind: 'api', op: route.op, ok: false, stats: { errorKind: kind }, durationMs: 0 });
+  const refuse = (status: number, kind: ErrorKind, detail: string, length: number): ApiAnswer => {
+    const diag = { input_shape: { type: 'body', length } };
+    record({
+      kind: 'api',
+      op: route.op,
+      ok: false,
+      stats: { errorKind: kind, diag },
+      durationMs: 0,
+    });
     return problem(status, kind, detail);
   };
   const text = await request.text();
   if (text.length > maxBody) {
-    return refuse(413, 'too_large', `The request body is over ${maxBody / 1024} KB.`);
+    return refuse(413, 'too_large', `The request body is over ${maxBody / 1024} KB.`, text.length);
   }
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return refuse(400, 'bad_json', 'The request body must be a JSON plan, or {"plan": ...}.');
+    return refuse(
+      400,
+      'bad_json',
+      'The request body must be a JSON plan, or {"plan": ...}.',
+      text.length,
+    );
   }
   // A bare plan, or the tool's arguments ({plan, minClearance}).
   const args: Json = isObject(body) && 'plan' in body && !('rooms' in body) ? body : { plan: body };

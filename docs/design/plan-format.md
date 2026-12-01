@@ -697,6 +697,17 @@ are `z.toJSONSchema(Plan, { io: 'input' })`, handed to the SDK as a Standard Sch
 only checks for an object: the handler reads the plan with `loadPlan(..., 'strict')`, so every
 problem comes back at once, one line per path (`plan.rooms.0.openings.1.wall: ...`).
 
+Before the strict read, `worker/input.ts` undoes the slips agents commonly make, only where the
+intent is unambiguous, and the reply lists each under "Read leniently:": a plan sent as a JSON
+string, a plan wrapped in a second `plan` key, a missing `version` (read as 4 when the object has
+`rooms` or `items`), `rooms` / `items` / `openings` given as one object, numbers written as text
+(`"12"`), and entries without an `id` (given `room-1`, `door-1`, `item-1`). `read_plan` takes a
+link out of Markdown, angle brackets or prose, adds a missing `https://`, and reads `link` or
+`href` when `url` is missing. Anything else stays an error. Error replies name each failing path
+with what it expects (from the JSON Schema: type, range, allowed values), what it received, and
+the field's description, then a minimal valid plan; link errors say what a Room Planner link
+looks like, and a cut-off link's length.
+
 Cloudflare's `agents` package wraps the same SDK function and adds nothing a stateless server
 needs, so it is not used.
 
@@ -1077,6 +1088,13 @@ own Worker metrics.
   `local` otherwise (Claude Code, Cursor, VS Code, the Inspector). The network is the strongest
   signal (`cf_as_organization` of a cloud or AI provider means hosted), then the client's name and
   user agent. The dashboard splits location by it.
+- **Why input failed:** a failed `mcp_tool_called` or `api_called` adds `error_paths` (up to 5
+  JSON paths of failing fields, e.g. `plan.rooms.0.outline`), `error_codes` (Zod issue codes, or
+  `integrity` / `not_a_plan`) and `input_shape` (the argument's type, top-level keys, whether it
+  has `version` and `unit`, the number of rooms and items and the first room's and item's keys;
+  for a link, its length, whether it parses, `host_kind`, its format (`s`, `j`, `p`, `config`)
+  and payload length). `input_accepted` lists what was read leniently, on any call. Keys,
+  types, counts and lengths only: never values.
 - **Never sent:** plan content, names, labels, coordinates, links, or the denied headers.
   `$process_person_profile: false`: no person profiles.
 - **Identity:** a host-provided anonymous id when there is one, hashed and prefixed by its source:

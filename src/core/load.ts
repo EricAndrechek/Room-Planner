@@ -34,6 +34,8 @@ import { detectVersion } from './version';
 export interface LoadIssue {
   path: (string | number)[];
   message: string;
+  /** Zod's issue code (`invalid_type`, `too_small`, ...), or `integrity` / `not_a_plan`. */
+  code?: string;
 }
 
 export type LoadResult =
@@ -55,7 +57,7 @@ const invalid = (issues: LoadIssue[]): LoadResult => ({ ok: false, reason: 'inva
 export function loadPlan(input: unknown, mode: LoadMode, options: LoadOptions = {}): LoadResult {
   const from = detectVersion(input);
   if (from === null || from < 2) {
-    return invalid([{ path: [], message: 'This is not a Room Planner plan.' }]);
+    return invalid([{ path: [], message: 'This is not a Room Planner plan.', code: 'not_a_plan' }]);
   }
   if (from > PLAN_VERSION) return { ok: false, reason: 'newer', version: from };
 
@@ -64,9 +66,10 @@ export function loadPlan(input: unknown, mode: LoadMode, options: LoadOptions = 
     // A copy, so nothing below can touch the caller's object.
     doc = structuredClone(Array.isArray(input) ? expand(input) : input);
   } catch {
-    return invalid([{ path: [], message: 'This is not a Room Planner plan.' }]);
+    return invalid([{ path: [], message: 'This is not a Room Planner plan.', code: 'not_a_plan' }]);
   }
-  if (!isJson(doc)) return invalid([{ path: [], message: 'This is not a Room Planner plan.' }]);
+  if (!isJson(doc))
+    return invalid([{ path: [], message: 'This is not a Room Planner plan.', code: 'not_a_plan' }]);
   doc = migrate(doc, from, PLAN_VERSION, options);
   const fromIssues = measureFromStart(doc as Json, mode);
   if (fromIssues.length) return invalid(fromIssues);
@@ -80,6 +83,7 @@ export function loadPlan(input: unknown, mode: LoadMode, options: LoadOptions = 
       parsed.error.issues.map((i) => ({
         path: i.path.map((p) => (typeof p === 'number' ? p : String(p))),
         message: i.message,
+        code: i.code,
       })),
     );
   }

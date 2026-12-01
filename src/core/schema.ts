@@ -128,7 +128,7 @@ export const Plan = z.looseObject({
   unit: d(z.enum(UNITS), 'Unit of every length.'),
   rooms: d(
     z.array(Room).check(z.minLength(1), z.maxLength(50)),
-    'One floor: rooms touch to share a wall, never overlap.',
+    'One floor: rooms touch to share a wall; they cannot overlap.',
   ),
   items: d(z._default(z.array(Item).check(z.maxLength(500)), []), 'Furniture.'),
   settings: d(

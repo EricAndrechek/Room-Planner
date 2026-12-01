@@ -169,6 +169,51 @@ describe('MCP usage analytics', () => {
     expect(sent[0]!.body).not.toContain('example.com');
   });
 
+  it('says which fields of a failed call were wrong and what shape the input had, not its content', async () => {
+    const plan = {
+      version: 4,
+      name: 'Secret Bedroom Name',
+      unit: 'ft',
+      rooms: [{ id: 'r', name: 'Private Room Label', outline: [{ x: 0, y: 0 }] }],
+      items: [{ id: 'i', label: 'Grandmas Quilt Bed', width: 'wide', depth: 5 }],
+    };
+    const { sent } = await run(callTool('create_plan', { plan }));
+    const body = sent[0]!.body;
+    for (const secret of ['Secret Bedroom', 'Private Room', 'Grandmas', 'wide']) {
+      expect(body).not.toContain(secret);
+    }
+    const e = JSON.parse(body).batch[0];
+    expect(e.properties).toMatchObject({
+      ok: false,
+      error_kind: 'invalid_plan',
+      error_paths: ['plan.rooms.0.outline', 'plan.items.0.width'],
+      error_codes: ['invalid_type', 'too_small'],
+      input_shape: {
+        type: 'object',
+        keys: ['version', 'name', 'unit', 'rooms', 'items'],
+        has_version: true,
+        version: 4,
+        rooms: 1,
+        items: 1,
+        room_keys: ['id', 'name', 'outline'],
+      },
+    });
+
+    const link = await run(
+      callTool('read_plan', { url: 'https://room-planner.andrechek.com/#s=AAAA' }),
+    );
+    const r = JSON.parse(link.sent[0]!.body).batch[0];
+    expect(r.properties.input_shape).toMatchObject({
+      keys: ['url'],
+      length: 42,
+      parses: true,
+      host_kind: 'site',
+      format: 's',
+      payload_length: 4,
+    });
+    expect(link.sent[0]!.body).not.toContain('AAAA');
+  });
+
   it('reports REST API calls as api_called, with the same rules', async () => {
     const { sent } = await run(
       { plan: bedroom },
