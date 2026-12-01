@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { formatTimeAgo } from '../../lib/browser';
 import { detectPlatform, toolbarHint } from '../../lib/shortcuts';
-import { feetToDisplay, formatArea } from '../../core/units';
+import { feetToDisplay } from '../../core/units';
+import { areaText } from '../../lib/plans';
 import { useNow } from '../../hooks/useNow';
 import type { RoomDims, SaveStatus, UnitSystem } from '../../types';
 import type { NewPlanStart } from '../../hooks/useProjectActions';
@@ -123,7 +124,7 @@ export function Header(props: HeaderProps) {
             {props.floor ? (
               <span className="truncate" data-testid="floor-summary">
                 {`${props.floor.rooms} rooms `}
-                <span translate="no">{`(${formatArea(props.floor.area, 1)})`}</span>
+                <span translate="no">{`(${areaText(props.floor.area, props.unitSystem)})`}</span>
               </span>
             ) : (
               // One text node, kept out of page translation: sizes and units, not words. Pressing it
@@ -136,7 +137,7 @@ export function Header(props: HeaderProps) {
                 title="Edit the room's size"
                 data-ph="header-room-size"
               >
-                {`${feetToDisplay(props.roomDims.width, props.unitSystem)} × ${feetToDisplay(props.roomDims.height, props.unitSystem)} (${formatArea(props.roomDims.width, props.roomDims.height)})`}
+                {`${feetToDisplay(props.roomDims.width, props.unitSystem)} × ${feetToDisplay(props.roomDims.height, props.unitSystem)} (${areaText(props.roomDims.width * props.roomDims.height, props.unitSystem)})`}
               </button>
             )}
           </div>

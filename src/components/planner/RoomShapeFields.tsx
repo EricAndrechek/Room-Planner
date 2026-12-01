@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { formatArea, roomConfirmAboveFeet, roomMaxFeet } from '../../core/units';
+import { roomConfirmAboveFeet, roomMaxFeet } from '../../core/units';
 import {
   lShapeOf,
   wallAngle,
@@ -8,7 +8,7 @@ import {
   type LShape,
 } from '../../core/geometry/walls';
 import { L_MIN_SIDE, defaultLShape, fitLShape, type ShapeChoice } from '../../lib/edits';
-import { roomArea, roomSize } from '../../lib/plans';
+import { roomArea, roomSize, areaText } from '../../lib/plans';
 import type { Room, RoomDims, UnitSystem } from '../../types';
 import { DimensionInput } from './DimensionInput';
 import { Segmented } from './Segmented';
@@ -255,7 +255,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
 
       <div ref={setMessages} data-testid="room-dims-messages" />
       <div className="mt-2 text-xs text-slate-500">
-        Total area: <strong data-testid="room-area">{formatArea(area, 1)}</strong>
+        Total area: <strong data-testid="room-area">{areaText(area, unitSystem)}</strong>
         {shape !== 'rect' && <span> · {room.outline.length} walls</span>}
       </div>
     </section>
