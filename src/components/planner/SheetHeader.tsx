@@ -68,6 +68,7 @@ export function SheetHeader({
       onPointerDown={onHeaderPointerDown}
       onClickCapture={onHeaderClickCapture}
       data-testid="sheet-header"
+      data-ph="sheet-header"
     >
       <button
         ref={handleRef}
@@ -82,6 +83,7 @@ export function SheetHeader({
         onClick={onHandleClick}
         onKeyDown={onHandleKeyDown}
         data-testid="sheet-handle"
+        data-ph="sheet-handle"
       >
         <span
           className="absolute top-2 left-1/2 -translate-x-1/2 h-1.5 w-10 rounded-full bg-slate-300"
@@ -103,6 +105,7 @@ export function SheetHeader({
           id={`${id}-summary`}
           className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800"
           data-testid="sheet-summary"
+          data-ph="sheet-summary"
         >
           {summary}
         </p>
@@ -116,6 +119,7 @@ export function SheetHeader({
                 : 'bg-emerald-700 hover:bg-emerald-800'
             }`}
             data-testid="sheet-action"
+            data-ph="sheet-action"
           >
             {action.icon}
             {action.label}

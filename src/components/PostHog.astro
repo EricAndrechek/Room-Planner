@@ -25,6 +25,18 @@ const appVersion = sha ? `${pkg.version}+${sha.trim().slice(0, 7)}` : pkg.versio
       return null;
     }
   };
+  // Dropped before sending: "Script error." with no stack is a script from another origin that
+  // failed (an extension, a translator, an ad blocker); the browser hides everything else about it.
+  // dropNoise:start
+  const dropNoise = (event) => {
+    if (!event || event.event !== '$exception') return event;
+    const props = event.properties || {};
+    const first = Array.isArray(props.$exception_list) ? props.$exception_list[0] : null;
+    const message = (first && first.value) || props.$exception_message;
+    const frames = first && first.stacktrace && first.stacktrace.frames;
+    return message === 'Script error.' && !(frames && frames.length) ? null : event;
+  };
+  // dropNoise:end
   const host = location.hostname;
   const debug = ls('rp:analytics-debug') === '1';
   const local = host === 'localhost' || host === '127.0.0.1';
@@ -36,6 +48,11 @@ const appVersion = sha ? `${pkg.version}+${sha.trim().slice(0, 7)}` : pkg.versio
       defaults: '2026-08-30',
       person_profiles: 'identified_only',
       capture_exceptions: true,
+      // On every page that has this snippet (all of them, through Base.astro). Elements carry
+      // `data-ph` names, so a dead click on the plan says what was pressed.
+      capture_dead_clicks: true,
+      rageclick: true,
+      before_send: dropNoise,
       respect_dnt: true,
       opt_out_capturing_by_default: ls('rp:analytics-optout') === '1',
       session_recording: { maskAllInputs: true },

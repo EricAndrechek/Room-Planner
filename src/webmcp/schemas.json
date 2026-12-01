@@ -643,7 +643,7 @@
               "required": ["id", "outline"],
               "additionalProperties": {}
             },
-            "description": "One floor: rooms touch to share a wall, never overlap."
+            "description": "One floor: rooms touch to share a wall; they cannot overlap."
           },
           "items": {
             "default": [],

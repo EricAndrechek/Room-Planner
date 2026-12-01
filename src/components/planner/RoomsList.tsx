@@ -13,6 +13,8 @@ export interface RoomsListProps {
   activeRoomId: Id;
   unitSystem: UnitSystem;
   onSelect: (id: Id) => void;
+  /** The room's row pressed while it is the one being edited: go to its size. */
+  onEditSize: (id: Id) => void;
   onAdd: () => void;
   onDuplicate: (id: Id) => void;
   onDelete: (id: Id) => void;
@@ -71,6 +73,7 @@ export function RoomsList({
   activeRoomId,
   unitSystem,
   onSelect,
+  onEditSize,
   onAdd,
   onDuplicate,
   onDelete,
@@ -113,12 +116,16 @@ export function RoomsList({
               data-room-row={r.id}
               data-active={on || undefined}
             >
+              {/* Pressing the room being edited (its name or size: people tap the size to change
+                  it) goes to its size fields; another room's row picks that room. */}
               <button
                 type="button"
-                onClick={() => onSelect(r.id)}
+                onClick={() => (on ? onEditSize(r.id) : onSelect(r.id))}
                 aria-pressed={on}
-                className="w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg focus-visible:ring-2 focus-visible:ring-indigo-500 outline-hidden"
+                aria-describedby={on ? `${uid}-edit-size` : undefined}
+                className="group w-full flex items-center gap-2 px-2.5 py-2 text-left rounded-lg focus-visible:ring-2 focus-visible:ring-indigo-500 outline-hidden"
                 data-testid="room-row"
+                data-ph={on ? 'room-row-active' : 'room-row'}
               >
                 <span
                   className={`w-2.5 h-2.5 rounded-full shrink-0 ${on ? 'bg-indigo-600' : 'border-2 border-slate-300'}`}
@@ -127,10 +134,19 @@ export function RoomsList({
                 <span className="flex-1 min-w-0 truncate text-sm font-medium text-slate-800">
                   {name}
                 </span>
-                <span className="shrink-0 text-[11px] text-slate-600 tabular-nums">
+                <span
+                  className={`shrink-0 text-[11px] text-slate-600 tabular-nums ${on ? 'underline decoration-dotted decoration-slate-400 underline-offset-2 group-hover:text-indigo-700 group-hover:decoration-indigo-400' : ''}`}
+                  data-ph="room-row-size"
+                >
                   {len(size.width)} × {len(size.height)} · {area}
                 </span>
               </button>
+              {/* Outside the button: its description, not part of its name. */}
+              {on && (
+                <span id={`${uid}-edit-size`} className="sr-only">
+                  Press to edit its size.
+                </span>
+              )}
               {on && (
                 <div className="px-2.5 pb-2.5 space-y-2">
                   <div>

@@ -24,6 +24,18 @@ import {
 } from '../src/core/units';
 import { doorConnections, roomName } from '../src/core/floor';
 import { planLink } from './link';
+import {
+  acceptedLines,
+  expectation,
+  issueDiag,
+  lenientPlan,
+  lenientUrl,
+  planShape,
+  received,
+  schemaAt,
+  urlShape,
+  type Accepted,
+} from './input';
 
 type UnitSystem = (typeof UNIT_SYSTEMS)[number];
 
@@ -71,6 +83,13 @@ export interface ToolStats {
   items?: number;
   unit?: string;
   issues?: Issue[];
+  /** What was taken leniently (input.ts), on any call. */
+  accepted?: Accepted[];
+  /**
+   * For a failed call: which fields failed (`error_paths`, `error_codes`) and the shape of the
+   * input (`input_shape`): keys, types and counts, never values.
+   */
+  diag?: Record<string, unknown>;
 }
 
 const planStats = (plan: Plan, unit: string, issues: Issue[]): ToolStats => ({
@@ -129,35 +148,77 @@ export function unknownFields(
 }
 
 export type ReadInput =
-  | { ok: true; plan: Plan; unit: Unit; unitSystem: UnitSystem; warnings: Issue[] }
+  | {
+      ok: true;
+      plan: Plan;
+      unit: Unit;
+      unitSystem: UnitSystem;
+      warnings: Issue[];
+      /** What was taken leniently (input.ts). */
+      accepted: Accepted[];
+    }
   | { ok: false; outcome: ToolOutcome };
 
-const failure = (text: string, errorKind: ErrorKind, details?: string[]): ToolOutcome => ({
+const failure = (
+  text: string,
+  errorKind: ErrorKind,
+  details?: string[],
+  extra: Pick<ToolStats, 'diag' | 'accepted'> = {},
+): ToolOutcome => ({
   text,
   isError: true,
   ...(details ? { details } : {}),
-  stats: { errorKind },
+  stats: { errorKind, ...extra },
 });
 
 const fail = (
   text: string,
   errorKind: ErrorKind,
   details?: string[],
+  extra?: Pick<ToolStats, 'diag' | 'accepted'>,
 ): { ok: false; outcome: ToolOutcome } => ({
   ok: false,
-  outcome: failure(text, errorKind, details),
+  outcome: failure(text, errorKind, details, extra),
 });
+
+/**
+ * The smallest valid plan, for error replies: a 10 x 12 ft room with a bed against its top wall.
+ * worker/input.test.ts checks that it loads.
+ */
+export const EXAMPLE_PLAN =
+  '{"version":4,"unit":"ft","rooms":[{"id":"room","outline":[{"x":0,"y":0},{"x":10,"y":0},{"x":10,"y":12},{"x":0,"y":12}]}],"items":[{"id":"bed","label":"Bed","width":5,"depth":6.7,"placement":{"x":5,"y":3.35}}]}';
+const EXAMPLE_LINE = `A minimal valid plan (a 10 x 12 ft room with one bed): ${EXAMPLE_PLAN}`;
 
 /** An invalid plan's problems, one `plan.path: message` line each. */
 const invalidLines = (issues: LoadIssue[]): string[] =>
   formatIssues(issues.map((i) => ({ ...i, path: i.path.length ? ['plan', ...i.path] : i.path })));
 
-const describeInvalid = (issues: LoadIssue[]): string => {
-  const lines = invalidLines(issues);
+/**
+ * The problems for the model: each failing field with what it expects, what it received (when the
+ * document is at hand) and, where the schema has one, what the field is; then a minimal valid plan
+ * to compare against. Zod's own messages are bare ("Invalid input": zod/mini loads no locale), so
+ * the expectation comes from the plan's JSON Schema.
+ */
+const describeInvalid = (issues: LoadIssue[], doc?: unknown): string => {
+  const lines = issues.map((issue) => {
+    const where = issue.path.length ? ['plan', ...issue.path].join('.') : 'plan';
+    const node =
+      issue.code && issue.code !== 'not_a_plan' ? schemaAt(planSchema(), issue.path) : undefined;
+    if (!node) return `${where}: ${issue.message}`;
+    const about =
+      typeof node.description === 'string' ? ` (${node.description.replace(/\.$/, '')}.)` : '';
+    const got = doc === undefined ? '' : `; received ${received(doc, issue.path)}`;
+    return `${where}: expected ${expectation(node)}${got}${about}`;
+  });
   const shown = lines.slice(0, 20);
   const more = lines.length > shown.length ? [`... and ${lines.length - shown.length} more.`] : [];
-  return ['The plan is not valid:', ...shown.map((l) => `- ${l}`), ...more].join('\n');
+  return ['The plan is not valid:', ...shown.map((l) => `- ${l}`), ...more, EXAMPLE_LINE].join(
+    '\n',
+  );
 };
+
+const kindOf = (v: unknown): string =>
+  v === null ? 'null' : Array.isArray(v) ? 'a list' : typeof v === 'string' ? 'text' : typeof v;
 
 /** The display unit of a plan in feet (`ft-in` when it names none). */
 export const displayUnitOf = (plan: Plan): UnitSystem => plan.settings?.unitSystem ?? 'ft-in';
@@ -165,27 +226,50 @@ export const displayUnitOf = (plan: Plan): UnitSystem => plan.settings?.unitSyst
 /** An agent's `plan` argument, checked strictly. The plan comes back in feet. */
 export function readPlanInput(raw: unknown): ReadInput {
   if (raw === undefined) {
-    return fail('Missing argument "plan": send the whole plan document.', 'missing_plan');
+    return fail(
+      `Missing argument "plan": the whole plan document, {version: ${PLAN_VERSION}, unit, rooms, items}.\n${EXAMPLE_LINE}`,
+      'missing_plan',
+      undefined,
+      { diag: { input_shape: planShape(raw) } },
+    );
   }
-  const result = loadPlan(raw, 'strict');
+  const { value, accepted } = lenientPlan(raw);
+  const result = loadPlan(value, 'strict');
   if (!result.ok) {
+    const diag = (issues: LoadIssue[] = []) => ({
+      diag: { ...(issues.length ? issueDiag(issues) : {}), input_shape: planShape(raw) },
+      accepted,
+    });
     if (result.reason === 'newer') {
       return fail(
         `This plan is version ${result.version}; this server reads plan versions up to ${PLAN_VERSION}. Send "version": ${PLAN_VERSION}.`,
         'newer_version',
+        undefined,
+        diag(),
       );
     }
-    return fail(describeInvalid(result.issues), 'invalid_plan', invalidLines(result.issues));
+    const notAPlan = result.issues.length === 1 && result.issues[0]!.code === 'not_a_plan';
+    const text = notAPlan
+      ? `The plan is not valid: "plan" is ${kindOf(value)}, and a plan is a JSON object {version: ${PLAN_VERSION}, unit, rooms, items}.\n${EXAMPLE_LINE}`
+      : describeInvalid(result.issues, value);
+    return fail(text, 'invalid_plan', invalidLines(result.issues), diag(result.issues));
   }
   const unit =
-    isObject(raw) && UNITS.includes(raw.unit as Unit) ? (raw.unit as Unit) : result.plan.unit;
-  const warnings: Issue[] = unknownFields(raw).map((path) => ({
+    isObject(value) && UNITS.includes(value.unit as Unit) ? (value.unit as Unit) : result.plan.unit;
+  const warnings: Issue[] = unknownFields(value).map((path) => ({
     code: 'unknown_field',
     severity: 'warning',
     message: `${path} is not a field of the plan format; it was kept but has no effect. Check its spelling.`,
     ids: [],
   }));
-  return { ok: true, plan: result.plan, unit, unitSystem: displayUnitOf(result.plan), warnings };
+  return {
+    ok: true,
+    plan: result.plan,
+    unit,
+    unitSystem: displayUnitOf(result.plan),
+    warnings,
+    accepted,
+  };
 }
 
 // --- Describing a plan ---------------------------------------------------------------------------
@@ -279,14 +363,19 @@ const toFeet = (value: number, unit: Unit) => value * FEET_PER_UNIT[unit];
 export async function createPlan(args: { plan?: unknown }, origin: string): Promise<ToolOutcome> {
   const input = readPlanInput(args.plan);
   if (!input.ok) return input.outcome;
-  const { plan, unit, unitSystem, warnings } = input;
+  const { plan, unit, unitSystem, warnings, accepted } = input;
   const issues = [...warnings, ...checkLayout(plan, { unitSystem })];
   const summary = summarize(plan, unitSystem);
   const url = await planLink(plan, origin);
   return {
-    text: [summary, ...issueLines(issues), ...linkLines(plan.name, url)].join('\n'),
+    text: [
+      summary,
+      ...acceptedLines(accepted),
+      ...issueLines(issues),
+      ...linkLines(plan.name, url),
+    ].join('\n'),
     structured: { plan: fromFeet(plan, unit), issues, summary, url, editable: true },
-    stats: { ...planStats(plan, unit, issues), editable: true },
+    stats: { ...planStats(plan, unit, issues), editable: true, accepted },
   };
 }
 
@@ -309,12 +398,17 @@ const linkLines = (name: string, url: string): string[] => [
 export function checkPlan(args: { plan?: unknown; minClearance?: unknown }): ToolOutcome {
   const input = readPlanInput(args.plan);
   if (!input.ok) return input.outcome;
-  const { plan, unit, unitSystem, warnings } = input;
-  const mc = args.minClearance;
+  const { plan, unit, unitSystem, warnings, accepted } = input;
+  const mc =
+    typeof args.minClearance === 'string' && /^\s*\d+(\.\d*)?\s*$/.test(args.minClearance)
+      ? Number(args.minClearance)
+      : args.minClearance;
   if (mc !== undefined && (typeof mc !== 'number' || !Number.isFinite(mc) || mc < 0)) {
     return failure(
       "minClearance must be a number of 0 or more, in the plan's unit.",
       'bad_argument',
+      undefined,
+      { accepted, diag: { error_paths: ['minClearance'], input_shape: { type: typeof mc } } },
     );
   }
   const minClearance = typeof mc === 'number' ? toFeet(mc, unit) : undefined;
@@ -322,9 +416,9 @@ export function checkPlan(args: { plan?: unknown; minClearance?: unknown }): Too
   const ok = !issues.some((i) => i.severity !== 'info');
   const summary = summarize(plan, unitSystem);
   return {
-    text: [summary, ...issueLines(issues)].join('\n'),
+    text: [summary, ...acceptedLines(accepted), ...issueLines(issues)].join('\n'),
     structured: { ok, issues, summary },
-    stats: planStats(plan, unit, issues),
+    stats: { ...planStats(plan, unit, issues), accepted },
   };
 }
 
@@ -332,27 +426,43 @@ export function checkPlan(args: { plan?: unknown; minClearance?: unknown }): Too
 const unitOfDisplay = (u: UnitSystem): Unit => (u === 'ft-in' ? 'ft' : u);
 
 /** `read_plan`: the plan in a Room Planner link of any format. */
-export async function readPlan(args: { url?: unknown }, origin: string): Promise<ToolOutcome> {
-  const url = args.url;
+export async function readPlan(
+  args: Record<string, unknown>,
+  origin: string,
+): Promise<ToolOutcome> {
+  const site = new URL(origin);
+  const looksLike = `A Room Planner link looks like ${site.origin}/#s=… : the whole plan is encoded after #s=, #j= or #p= (or in ?config= on older links).`;
+  const { url, accepted } = lenientUrl(args);
+  const extra = () => ({
+    accepted,
+    diag: { input_shape: urlShape({ ...args, url }, site.hostname) },
+  });
   if (typeof url !== 'string' || !url.trim()) {
-    return failure('Missing argument "url": the whole Room Planner link.', 'missing_url');
+    return failure(
+      `Missing argument "url": the whole Room Planner link, as given. ${looksLike}`,
+      'missing_url',
+      undefined,
+      extra(),
+    );
   }
   let href: string;
   try {
     href = new URL(url.trim()).toString();
   } catch {
     return failure(
-      'This is not a URL. Send the whole Room Planner link, starting with https://.',
+      `This is not a URL (${url.trim().length} characters received, no https:// address in them). ${looksLike}`,
       'bad_url',
+      undefined,
+      extra(),
     );
   }
   const result = await readPlanLink(href);
   if (!result.ok) {
     const text =
       result.reason === 'none'
-        ? 'This link has no plan in it. A Room Planner plan link contains #s=, #j= or ?config=.'
+        ? `This link has no plan in it. ${looksLike}`
         : result.reason === 'damaged'
-          ? 'The plan in this link is incomplete or damaged, most likely cut off when it was copied; the full link is needed.'
+          ? `The plan in this link is incomplete or damaged, most likely cut off when it was copied: the link received is ${href.length} characters long. The full link is needed.`
           : result.reason === 'newer'
             ? `This link holds a plan of version ${result.version}; this server reads versions up to ${PLAN_VERSION}.`
             : 'issues' in result
@@ -366,7 +476,12 @@ export async function readPlan(args: { url?: unknown }, origin: string): Promise
           : result.reason === 'newer'
             ? 'newer_version'
             : 'invalid_plan';
-    return failure(text, kind, 'issues' in result ? invalidLines(result.issues) : undefined);
+    const issues = 'issues' in result ? result.issues : [];
+    const base = extra();
+    return failure(text, kind, issues.length ? invalidLines(issues) : undefined, {
+      ...base,
+      diag: { ...(issues.length ? issueDiag(issues) : {}), ...base.diag },
+    });
   }
   const plan = result.plan;
   const unitSystem = displayUnitOf(plan);
@@ -386,7 +501,13 @@ export async function readPlan(args: { url?: unknown }, origin: string): Promise
     ? ['Not understood or changed when the link was read:', ...notes.map((n) => `- ${n}`)]
     : [];
   return {
-    text: [summary, ...noteLines, ...issueLines(issues), ...linkLines(plan.name, link)].join('\n'),
+    text: [
+      summary,
+      ...acceptedLines(accepted),
+      ...noteLines,
+      ...issueLines(issues),
+      ...linkLines(plan.name, link),
+    ].join('\n'),
     structured: {
       plan: fromFeet(plan, unitOfDisplay(unitSystem)),
       issues,
@@ -395,7 +516,11 @@ export async function readPlan(args: { url?: unknown }, origin: string): Promise
       editable: true,
       ...(notes.length ? { notes } : {}),
     },
-    stats: { ...planStats(plan, unitOfDisplay(unitSystem), issues), editable: true },
+    stats: {
+      ...planStats(plan, unitOfDisplay(unitSystem), issues),
+      editable: true,
+      ...(accepted.length ? { accepted } : {}),
+    },
   };
 }
 

@@ -90,6 +90,7 @@ export function SelectionToolbar({
         aria-label={`${pieceName(item)} actions`}
         className="pointer-events-auto grid grid-flow-col auto-cols-fr gap-1 p-1 rounded-2xl bg-slate-100/80"
         data-testid="selection-actions"
+        data-ph="selection-actions"
         data-variant="sheet"
       >
         {actions.map((a) => (
@@ -118,6 +119,7 @@ export function SelectionToolbar({
       aria-label={`${pieceName(item)} actions`}
       className="flex items-center gap-0.5 p-1 rounded-full bg-slate-900/90 text-white shadow-xl ring-1 ring-white/10 backdrop-blur-xs animate-fade-in"
       data-testid="selection-actions"
+      data-ph="selection-actions"
       data-variant="canvas"
       // A press here is not a press on the plan (no pan, no deselect).
       onPointerDown={(e) => e.stopPropagation()}
@@ -199,6 +201,7 @@ export function PieceMenu({ item, ...handlers }: PieceActionHandlers & { item: I
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
           data-testid="piece-menu-button"
+          data-ph="piece-menu-button"
         >
           <Ellipsis className="w-3.5 h-3.5" aria-hidden="true" />
         </button>

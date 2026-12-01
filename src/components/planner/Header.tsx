@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { formatTimeAgo } from '../../lib/browser';
 import { detectPlatform, toolbarHint } from '../../lib/shortcuts';
-import { feetToDisplay, formatArea } from '../../core/units';
+import { feetToDisplay } from '../../core/units';
+import { areaText } from '../../lib/plans';
 import { useNow } from '../../hooks/useNow';
 import type { RoomDims, SaveStatus, UnitSystem } from '../../types';
 import type { NewPlanStart } from '../../hooks/useProjectActions';
@@ -42,6 +43,8 @@ interface HeaderProps {
   onNewPlan: (start: NewPlanStart) => void;
   /** Rename the current plan (creating it first if it was never saved). */
   onRename: (name: string) => void;
+  /** The room's size pressed: edit it (Room Setup, its size fields). */
+  onEditRoomSize: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onZoomIn: () => void;
@@ -121,13 +124,21 @@ export function Header(props: HeaderProps) {
             {props.floor ? (
               <span className="truncate" data-testid="floor-summary">
                 {`${props.floor.rooms} rooms `}
-                <span translate="no">{`(${formatArea(props.floor.area, 1)})`}</span>
+                <span translate="no">{`(${areaText(props.floor.area, props.unitSystem)})`}</span>
               </span>
             ) : (
-              // One text node, kept out of page translation: sizes and units, not words.
-              <span className="truncate" translate="no">
-                {`${feetToDisplay(props.roomDims.width, props.unitSystem)} × ${feetToDisplay(props.roomDims.height, props.unitSystem)} (${formatArea(props.roomDims.width, props.roomDims.height)})`}
-              </span>
+              // One text node, kept out of page translation: sizes and units, not words. Pressing it
+              // edits the size (people click sizes expecting to change them).
+              <button
+                type="button"
+                onClick={props.onEditRoomSize}
+                className="truncate rounded-sm hover:text-indigo-700 hover:underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:ring-indigo-500 outline-hidden"
+                translate="no"
+                title="Edit the room's size"
+                data-ph="header-room-size"
+              >
+                {`${feetToDisplay(props.roomDims.width, props.unitSystem)} × ${feetToDisplay(props.roomDims.height, props.unitSystem)} (${areaText(props.roomDims.width * props.roomDims.height, props.unitSystem)})`}
+              </button>
             )}
           </div>
         </div>

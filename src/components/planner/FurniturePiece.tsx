@@ -108,6 +108,7 @@ function LShape({
         clipPath={`url(#${clip})`}
         style={{ pointerEvents: 'visiblePainted' }}
         data-testid="piece-shape"
+        data-ph="piece-shape"
       />
     </svg>
   );
@@ -218,6 +219,7 @@ export const FurniturePiece = memo(function FurniturePiece({
         aria-pressed={isActive}
         data-draggable
         data-item-id={item.id}
+        data-ph="piece"
         data-shape={item.shape}
         aria-label={`${item.label}, ${shapeWords(item)}${feetToDisplay(box.width, unitSystem)} by ${feetToDisplay(box.height, unitSystem)}, at ${feetToDisplay(box.x, unitSystem)}, ${feetToDisplay(box.y, unitSystem)}, rotated ${Math.round(box.rotation)}°`}
         aria-describedby={descId}
@@ -299,6 +301,7 @@ export const FurniturePiece = memo(function FurniturePiece({
               style={{ touchAction: 'none' }}
               aria-hidden="true"
               data-testid="rotate-handle"
+              data-ph="rotate-handle"
               data-draggable
             >
               <RotateCw className="w-4 h-4 md:w-3 md:h-3 text-emerald-600" />
@@ -311,6 +314,7 @@ export const FurniturePiece = memo(function FurniturePiece({
           className="absolute pointer-events-none"
           style={{ ...frame, zIndex: dimmed ? DIMMED_Z.active + 1 : 61 }}
           data-testid="piece-badges"
+          data-ph="piece-badges"
         >
           {hasWarning && (
             <WarningBadge
@@ -396,6 +400,7 @@ function WarningBadge({
       }}
       data-draggable
       data-testid={testId}
+      data-ph={testId}
     >
       {children}
     </button>
