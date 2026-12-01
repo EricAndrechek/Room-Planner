@@ -337,6 +337,23 @@ describe('parseLength: the forms people type (production rejections, Nov 2026)',
     ['30 in', 'm', 2.5],
     // Decimal feet system: a second number is inches.
     ['11 7', 'ft', ft(11, 7)],
+    // Production rejections, Dec 2026: inches of 12 or more carry into feet; stray marks at the
+    // end; a letter l for the digit 1.
+    [`5'18"`, 'ft-in', ft(6, 6)],
+    [`9'99"`, 'ft-in', ft(9, 99)],
+    [`9'9""`, 'ft-in', ft(9, 9)],
+    [`9'9"'`, 'ft-in', ft(9, 9)],
+    [`9’9’`, 'ft-in', ft(9, 9)],
+    [`9'"`, 'ft-in', 9],
+    ['99":', 'ft-in', ft(0, 99)],
+    [`9' .`, 'ft-in', 9],
+    [`12'6",`, 'ft-in', ft(12, 6)],
+    [`l2'`, 'ft-in', 12],
+    ['l9', 'ft-in', 19],
+    ['1l', 'ft-in', 11],
+    [`1l'6"`, 'ft-in', ft(11, 6)],
+    ['12.', 'ft-in', 12],
+    ['12 ft.', 'ft-in', 12],
     // Signs (room positions can be negative).
     ['-3', 'ft', -3],
     ['−3 ft', 'ft-in', -3],
@@ -369,6 +386,10 @@ describe('parseLength: the forms people type (production rejections, Nov 2026)',
     ['7in 5', 'invalid'],
     ['12 ft ft', 'invalid'],
     ['1 2 3 4', 'invalid'],
+    ['9999*9999', 'pair'],
+    [`9’9’m`, 'invalid'],
+    ['12 miles', 'invalid'],
+    ['l', 'invalid'],
   ])('%j is not a length (%s)', (input, problem) => {
     expect(parseLength(input, 'ft-in')).toEqual({ ok: false, problem });
   });
@@ -415,6 +436,21 @@ describe('otherReading', () => {
       feet: 80 * FEET_PER_CM,
       typed: '80 cm',
     });
+  });
+
+  it('a small number in a cm field for a room side: did you mean meters?', () => {
+    // `9.9` and `9` typed into centimeters (production, Dec 2026): read as meters when that is an
+    // ordinary room size (below the 15 m "are you sure?" line).
+    const room = { min: 1, max: 15 * FEET_PER_METER };
+    expect(otherReading('9.9', 'cm', room, 'room')).toEqual({
+      feet: 9.9 * FEET_PER_METER,
+      typed: '9.9 m',
+    });
+    expect(otherReading('9', 'cm', room, 'room')?.typed).toBe('9 m');
+    // Bare numbers in feet & inches keep their feet-then-inches reading only when it is a size.
+    expect(otherReading('99', 'ft-in', { min: 1, max: 50 }, 'room')).toBeNull();
+    expect(otherReading('129', 'ft-in', { min: 1, max: 50 }, 'room')?.typed).toBe(`12'9"`);
+    expect(otherReading('999', 'ft-in', { min: 1, max: 50 }, 'room')).toBeNull();
   });
 
   it('decimal feet: inches for a piece only', () => {

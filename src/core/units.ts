@@ -82,13 +82,15 @@ const VULGAR_FRACTIONS: Record<string, string> = {
  * What people type, in one spelling: lower case; full-width and other compatibility forms folded
  * (NFKC); prime, curly and backtick marks as `'` and `"` (two `'` are `"`); dashes as `-`; `½` and
  * friends as ` 1/2`; a comma between digits as a decimal point (`2,5 m`), or a thousands separator
- * when three digits follow (`1,200 mm`).
+ * when three digits follow (`1,200 mm`); a letter `l` typed for the digit 1 (`l2'`, `1l`) as 1.
  */
 export const normalizeLength = (input: string): string =>
   input
     .replace(/[½¼¾⅛⅜⅝⅞⅓⅔]/g, (c) => VULGAR_FRACTIONS[c] ?? c)
     .normalize('NFKC')
     .toLowerCase()
+    // `l` for 1: before a digit and not part of a word, or between digits ("mil" stays a word).
+    .replace(/(?<![a-z])l(?=[\d.])|(?<=\d)l(?=[\d'"\s]|$)/g, '1')
     .replace(/[′’‘`´ʹʼ]/g, "'")
     .replace(/[″“”„〃ʺ]/g, '"')
     .replace(/''/g, '"')
@@ -115,7 +117,9 @@ const PAIR_RE = /\d\s*(?:'|"|[a-z]+\.?)?\s*(?:x|\*|by)\s*\.?\d/;
  * Read a typed length (in feet). Every form the old parser read still works (`12'6"`, `150in`,
  * `3.5m`, `1m 20cm`, `11 7`, bare numbers in the active unit), plus the ones people actually type:
  * `11'7`, `11' 7"`, `11'7''`, `11ft7`, `11 ft 7 in`, `11-7`, `11.5'`, `11 1/2'`, `7"` or `7in`
- * alone, Unicode primes and curly quotes, `2,5 m`, and `cm` / `m` / `mm` in any unit system.
+ * alone, Unicode primes and curly quotes, `2,5 m`, and `cm` / `m` / `mm` in any unit system;
+ * inches of 12 or more carry into feet (`5'18"` = 6'6"); stray marks at the end are dropped
+ * (`9'9""`, `99":`); and a letter `l` typed for 1 is read as 1 (`l2'`).
  *
  * A bare number is in the active unit system; one after a feet value is inches (`12'6`), and after
  * a meter value centimeters (`1m 20`). In feet & inches and decimal feet, a second bare number is
@@ -123,7 +127,10 @@ const PAIR_RE = /\d\s*(?:'|"|[a-z]+\.?)?\s*(?:x|\*|by)\s*\.?\d/;
  * not a unit, three numbers with no units, a size pair) is not a length.
  */
 export function parseLength(input: string, unitSystem: UnitSystem = 'ft-in'): LengthParse {
-  const str = normalizeLength(input);
+  // Stray marks after the last value's own mark add nothing: `9'9""`, `9'9"'`, `99":`, `9' .`.
+  const str = normalizeLength(input)
+    .replace(/(\d\.?\s*['"])[\s'".:;,]+$/, '$1')
+    .replace(/(\d)\s*[\s.:;,]*[:;,][\s.:;,]*$|(\d)\s+\.$/, '$1$2');
   if (!str) return { ok: false, problem: 'empty' };
   if (!/\d/.test(str)) return { ok: false, problem: 'invalid' };
   if (PAIR_RE.test(str)) return { ok: false, problem: 'pair' };
