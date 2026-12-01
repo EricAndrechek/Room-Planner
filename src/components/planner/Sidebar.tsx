@@ -45,11 +45,12 @@ export function Sidebar({
 }: SidebarProps) {
   const isRoomSetup = designMode === DESIGN_MODES.ROOM_SETUP;
   const contentId = useId();
-  /** The current step's tab pressed: bring its section into view (pressing it did nothing). */
+  /**
+   * The current step's tab pressed: bring its section into view if it is out of sight (pressing
+   * it did nothing). At once, and only as far as needed: nothing moves when it already shows.
+   */
   const showStep = (step: 'room' | 'furniture') =>
-    document
-      .querySelector(`[data-step="${step}"]`)
-      ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    document.querySelector(`[data-step="${step}"]`)?.scrollIntoView({ block: 'nearest' });
   const s = sheet?.sheet;
   // Units and the typing tip go to the end on phones, so a half-open sheet starts with the steps.
   const unitsBlock = (

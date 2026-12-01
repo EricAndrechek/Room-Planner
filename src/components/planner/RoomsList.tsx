@@ -140,12 +140,13 @@ export function RoomsList({
                 >
                   {len(size.width)} × {len(size.height)} · {area}
                 </span>
-                {on && (
-                  <span id={`${uid}-edit-size`} className="sr-only">
-                    Press to edit its size.
-                  </span>
-                )}
               </button>
+              {/* Outside the button: its description, not part of its name. */}
+              {on && (
+                <span id={`${uid}-edit-size`} className="sr-only">
+                  Press to edit its size.
+                </span>
+              )}
               {on && (
                 <div className="px-2.5 pb-2.5 space-y-2">
                   <div>

@@ -54,6 +54,7 @@ test('the room row in the rooms list: pressing the room being edited goes to its
   // From the keyboard: the row is a button that says what it does.
   await row.focus();
   await expect(row).toHaveAccessibleDescription('Press to edit its size.');
+  await expect(row).toHaveAccessibleName(`Room 1 14' × 12' · 168 sq ft`);
   await page.keyboard.press('Enter');
   await expect(widthField(page)).toBeFocused();
 });
