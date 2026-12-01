@@ -105,6 +105,7 @@ export function DoorShape({
           onFocus={onSelect}
           title="Drag to reposition door"
           data-opening-id={door.id}
+          data-ph="door-handle"
           role="button"
           tabIndex={0}
           aria-pressed={isActive}
@@ -141,6 +142,7 @@ export function WindowShape({
           onFocus={onSelect}
           title="Drag to reposition window"
           data-opening-id={win.id}
+          data-ph="window-handle"
           role="button"
           tabIndex={0}
           aria-pressed={isActive}

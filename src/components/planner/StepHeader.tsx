@@ -40,6 +40,7 @@ export function StepHeader(p: StepHeaderProps) {
       <div
         className="w-full flex items-center justify-between p-3 rounded-t-xl"
         data-testid="step-header"
+        data-ph="step-header"
       >
         {body}
       </div>
@@ -52,6 +53,7 @@ export function StepHeader(p: StepHeaderProps) {
       className="w-full flex items-center justify-between p-3 cursor-pointer hover:bg-slate-100 rounded-t-xl transition-colors"
       aria-expanded={p.expanded}
       data-testid="step-header"
+      data-ph="step-header"
     >
       {body}
       <div className="flex items-center gap-2">

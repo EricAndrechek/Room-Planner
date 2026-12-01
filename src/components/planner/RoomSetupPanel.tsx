@@ -157,6 +157,8 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
       className={`rounded-xl border-2 transition-all duration-300 ${
         isActiveMode ? 'border-indigo-200 bg-white shadow-xs' : 'border-slate-200 bg-slate-50'
       }`}
+      data-step="room"
+      data-ph="step-room"
     >
       <StepHeader
         isActive={isActiveMode}

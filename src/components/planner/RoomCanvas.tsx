@@ -1,5 +1,6 @@
 import {
   useMemo,
+  useRef,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -97,6 +98,8 @@ interface RoomCanvasProps {
   ghost?: PlacementGhost | null;
   /** The pieces as they last settled (not mid-drag), for placing the room labels. */
   labelItems?: readonly Item[];
+  /** A room's label pressed (not dragged): edit that room's size. */
+  onEditRoomSize?: (id: Id) => void;
 }
 
 const GRID_STYLE = {
@@ -141,7 +144,17 @@ export function RoomCanvas({
   selectionBar,
   ghost = null,
   labelItems,
+  onEditRoomSize,
 }: RoomCanvasProps) {
+  // Where a room handle was pressed, and whether its room was the one being edited then. A tap
+  // (a press that ends where it began) on that room's handle edits its size; on another room's,
+  // it picks that room, as the rooms list does.
+  const pressedAt = useRef<{ x: number; y: number; on: boolean } | null>(null);
+  const tappedActive = (e: { clientX: number; clientY: number }) => {
+    const at = pressedAt.current;
+    pressedAt.current = null;
+    return !!at && at.on && Math.hypot(e.clientX - at.x, e.clientY - at.y) < 6;
+  };
   const room = roomById(plan, activeRoomId);
   const several = plan.rooms.length > 1;
   const bounds = floorBounds(plan);
@@ -211,6 +224,7 @@ export function RoomCanvas({
       tabIndex={-1}
       inert={covered}
       data-pan-area
+      data-ph="floor-background"
     >
       <p id="floor-plan-help" className="sr-only">
         Press Tab to move between{' '}
@@ -233,6 +247,7 @@ export function RoomCanvas({
           // One line on any phone: no wrapping (an absolute box at left: 50% would otherwise shrink
           // to half the width), truncated with an ellipsis if it still does not fit.
           data-testid="mode-badge"
+          data-ph="mode-badge"
           className={`absolute top-4 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)] truncate whitespace-nowrap px-3 sm:px-4 py-2 rounded-full shadow-lg text-[11px] sm:text-xs z-20 pointer-events-none animate-fade-in backdrop-blur-xs ${
             isRoomSetup ? 'bg-indigo-600/90 text-white' : 'bg-emerald-700/90 text-white'
           }`}
@@ -272,6 +287,7 @@ export function RoomCanvas({
         className="absolute inset-0 flex items-center justify-center"
         style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}
         data-pan-area
+        data-ph="floor-background"
       >
         <div
           className={`relative shrink-0 ${rect ? 'bg-white shadow-2xl' : ''}`}
@@ -287,10 +303,11 @@ export function RoomCanvas({
             transformOrigin: 'center',
           }}
           data-testid="room"
+          data-ph="room-floor"
           data-room-shape={rect ? 'rect' : 'outline'}
           data-rooms={plan.rooms.length}
         >
-          <div className="absolute inset-0" style={floorShift}>
+          <div className="absolute inset-0" style={floorShift} data-ph="room-floor">
             {!rect && (
               <svg
                 className="absolute left-0 top-0 overflow-visible pointer-events-none"
@@ -375,6 +392,7 @@ export function RoomCanvas({
                       }}
                       data-room-id={r.id}
                       data-draggable={on ? '' : undefined}
+                      data-ph="room-area"
                     />
                   );
                 })}
@@ -418,45 +436,63 @@ export function RoomCanvas({
                   // A clear spot sits under the furniture; with none, over it (and see-through).
                   zIndex: picking ? 60 : spot.clear ? 5 : 12,
                 };
+                const sz = roomSize(r);
+                const sizeText = `${feetToDisplay(sz.width, unitSystem)} by ${feetToDisplay(sz.height, unitSystem)}`;
                 if (!picking) {
                   if (screenW < 60) return null;
+                  // People press a room's name and size expecting to change it: it edits the size.
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={`label-${r.id}`}
-                      className={`absolute truncate whitespace-nowrap pointer-events-none rounded-md px-1.5 py-0.5 text-[11px] leading-4 text-slate-600 ring-1 ${
+                      className={`absolute block truncate whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] leading-4 text-slate-600 ring-1 cursor-pointer hover:ring-indigo-300 focus-visible:ring-2 focus-visible:ring-indigo-400 outline-hidden ${
                         spot.clear
                           ? 'bg-white/80 shadow-xs ring-slate-200/80'
                           : 'bg-white/75 shadow-sm ring-slate-300/80 backdrop-blur-[2px]'
                       }`}
                       style={style}
-                      aria-hidden="true"
+                      aria-label={`${name}, ${sizeText}${roomy ? '' : `, ${area}`}: edit its size`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => onEditRoomSize?.(r.id)}
                       data-testid="room-label"
+                      data-ph="room-size-label"
                       data-clear={spot.clear || undefined}
                     >
                       <span className="font-semibold text-slate-800">{name}</span>
                       {roomy && ` ${area}`}
-                    </div>
+                    </button>
                   );
                 }
-                const sz = roomSize(r);
                 return (
                   <div
                     key={`label-${r.id}`}
                     role="button"
                     tabIndex={0}
                     aria-pressed={on}
-                    aria-label={`${name}${roomy ? ` ${area}` : ''}: ${feetToDisplay(sz.width, unitSystem)} by ${feetToDisplay(sz.height, unitSystem)}${roomy ? '' : `, ${area}`}. Drag it or use the arrow keys to move it.`}
+                    aria-label={`${name}${roomy ? ` ${area}` : ''}: ${sizeText}${roomy ? '' : `, ${area}`}. Drag it or use the arrow keys to move it; press Enter to edit its size.`}
                     className={`touch-hit absolute flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-semibold leading-4 shadow-sm outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-400 cursor-move ${
                       on
                         ? 'bg-indigo-600 text-white'
                         : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:ring-indigo-300'
                     }`}
                     style={{ ...style, touchAction: 'none' }}
-                    onPointerDown={(e) => picking.onPointerDown(e, r.id)}
+                    onPointerDown={(e) => {
+                      pressedAt.current = { x: e.clientX, y: e.clientY, on };
+                      picking.onPointerDown(e, r.id);
+                    }}
+                    onClick={(e) => {
+                      if (tappedActive(e)) onEditRoomSize?.(r.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      onEditRoomSize?.(r.id);
+                    }}
                     onFocus={() => picking.onSelect(r.id)}
                     data-draggable
                     data-room-handle={r.id}
                     data-testid="room-handle"
+                    data-ph="room-handle"
                   >
                     <Move className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span className="truncate">{name}</span>
@@ -738,6 +774,7 @@ function CornerHandles({
             data-draggable
             data-corner={i}
             data-testid="corner-handle"
+            data-ph="corner-handle"
           >
             <span
               className={`block h-4 w-4 rounded-full border-2 shadow-sm group-focus-visible:ring-2 group-focus-visible:ring-indigo-500 ${
@@ -763,6 +800,7 @@ function CornerHandles({
           onClick={() => corners.onRemoveCorner(sel!)}
           data-draggable
           data-testid="remove-corner"
+          data-ph="remove-corner"
         >
           <Trash2 className="h-3 w-3" aria-hidden="true" /> Remove corner {sel! + 1}
         </button>

@@ -83,6 +83,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
         messageSlot={messages}
         messageLabel={label}
         label={`Room ${label.toLowerCase()}`}
+        dataPh={`room-${key === 'width' ? 'width' : 'length'}`}
         unitSystem={unitSystem}
       />
     </div>
@@ -229,6 +230,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
                       min={0.25}
                       max={max}
                       label={`Wall ${w + 1} length`}
+                      dataPh="room-wall-length"
                       unitSystem={unitSystem}
                     />
                   </div>

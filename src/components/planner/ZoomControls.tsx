@@ -69,6 +69,7 @@ export function FloatingZoomControls({ zoom, onZoomIn, onZoomOut, onFit }: ZoomC
     <div
       className="pointer-events-auto flex md:hidden items-center gap-0.5 bg-white/95 backdrop-blur-xs rounded-full shadow-lg px-1.5 py-1.5 animate-fade-in"
       data-testid="zoom-pill"
+      data-ph="zoom-pill"
     >
       <button
         type="button"

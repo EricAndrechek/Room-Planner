@@ -486,6 +486,33 @@ export function Planner({ store, initial }: PlannerProps) {
     setFocusedRoom(id);
     zoomToArea(roomBounds(r), floor);
   };
+  /**
+   * A room's name or size pressed (its row in the rooms list, its label on the plan, the size in
+   * the header): Room Setup opens on that room with its first size field focused, which also says
+   * where focus went to a screen reader. Phones: the sheet comes up to half height first.
+   */
+  const [sizeFocus, setSizeFocus] = useState(0);
+  const editRoomSize = (id: Id, from: 'list' | 'plan' | 'header') => {
+    selectRoom(id);
+    changeDesignMode(DESIGN_MODES.ROOM_SETUP);
+    setRoomSetupExpanded(true);
+    expandSheet();
+    setSizeFocus((n) => n + 1);
+    track('room_size_opened', { from });
+  };
+  useEffect(() => {
+    if (!sizeFocus) return;
+    // After the panel has rendered for the room (and the sheet has started to rise).
+    const frame = requestAnimationFrame(() => {
+      const field = document.querySelector<HTMLInputElement>(
+        '[data-testid="room-shape"] input[data-ph]',
+      );
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      field.scrollIntoView({ block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [sizeFocus]);
   const projectActions = useProjectActions({
     history,
     projects,
@@ -1056,6 +1083,7 @@ export function Planner({ store, initial }: PlannerProps) {
           onOpenFiles={() => setFilesOpen(true)}
           onNewPlan={startNewPlan}
           onRename={projectActions.renameCurrent}
+          onEditRoomSize={() => editRoomSize(activeRoomId, 'header')}
           onUndo={undo}
           onRedo={redo}
           onZoomIn={zoomIn}
@@ -1114,6 +1142,7 @@ export function Planner({ store, initial }: PlannerProps) {
                   selectRoom(id);
                   if (several) zoomToRoom(id);
                 },
+                onEditSize: (id) => editRoomSize(id, 'list'),
                 onAdd: () => {
                   rooms.addRoom();
                   lowerSheet();
@@ -1243,6 +1272,7 @@ export function Planner({ store, initial }: PlannerProps) {
               flashOpeningId={flashOpening}
               activeRoomId={activeRoomId}
               labelItems={labelItems}
+              onEditRoomSize={(id) => editRoomSize(id, 'plan')}
               rooms={
                 isRoomSetup && several
                   ? { onSelect: selectRoom, onPointerDown: rooms.startRoomDrag, drag: rooms.drag }

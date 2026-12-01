@@ -45,6 +45,11 @@ export function Sidebar({
 }: SidebarProps) {
   const isRoomSetup = designMode === DESIGN_MODES.ROOM_SETUP;
   const contentId = useId();
+  /** The current step's tab pressed: bring its section into view (pressing it did nothing). */
+  const showStep = (step: 'room' | 'furniture') =>
+    document
+      .querySelector(`[data-step="${step}"]`)
+      ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   const s = sheet?.sheet;
   // Units and the typing tip go to the end on phones, so a half-open sheet starts with the steps.
   const unitsBlock = (
@@ -140,7 +145,10 @@ export function Sidebar({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => onDesignModeChange(DESIGN_MODES.ROOM_SETUP)}
+              onClick={() =>
+                isRoomSetup ? showStep('room') : onDesignModeChange(DESIGN_MODES.ROOM_SETUP)
+              }
+              data-ph="step-tab-room"
               className={`flex-1 flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
                 isRoomSetup
                   ? 'bg-indigo-600 text-white shadow-md'
@@ -154,7 +162,10 @@ export function Sidebar({
             </button>
             <button
               type="button"
-              onClick={() => onDesignModeChange(DESIGN_MODES.FURNITURE)}
+              onClick={() =>
+                isRoomSetup ? onDesignModeChange(DESIGN_MODES.FURNITURE) : showStep('furniture')
+              }
+              data-ph="step-tab-furniture"
               className={`flex-1 flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
                 !isRoomSetup
                   ? 'bg-emerald-700 text-white shadow-md'

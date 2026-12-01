@@ -30,6 +30,7 @@ export type AnalyticsEvent =
   | 'import_json'
   | 'units_changed'
   | 'mode_changed'
+  | 'room_size_opened'
   | 'item_moved'
   | 'item_rotated'
   | 'item_shape_changed'

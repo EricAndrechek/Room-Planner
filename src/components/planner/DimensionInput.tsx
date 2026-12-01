@@ -51,6 +51,11 @@ interface DimensionInputProps {
   messageSlot?: HTMLElement | null;
   /** Field name prefixed to those messages ("Width: …"), for when they are not under the field. */
   messageLabel?: string;
+  /**
+   * A stable name for the field (`data-ph`): analytics name the element by it, and the planner
+   * finds the room's size field by it (never the user's own labels).
+   */
+  dataPh?: string;
 }
 
 /** A large size as people say it: "117 ft" (imperial) or "45 m" (metric). */
@@ -91,6 +96,7 @@ export function DimensionInput({
   allowAbove,
   messageSlot,
   messageLabel,
+  dataPh,
 }: DimensionInputProps) {
   // While focused the user edits a draft; otherwise the value is displayed.
   const [draft, setDraft] = useState<string | null>(null);
@@ -317,6 +323,7 @@ export function DimensionInput({
         <input
           ref={inputRef}
           id={id}
+          data-ph={dataPh}
           type="text"
           inputMode="text"
           value={shown}

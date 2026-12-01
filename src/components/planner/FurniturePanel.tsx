@@ -288,6 +288,8 @@ export function FurniturePanel(props: FurniturePanelProps) {
       className={`rounded-xl border-2 transition-all duration-300 ${
         isActiveMode ? 'border-emerald-200 bg-white shadow-xs' : 'border-slate-200 bg-slate-50'
       }`}
+      data-step="furniture"
+      data-ph="step-furniture"
     >
       <StepHeader
         isActive={isActiveMode}
@@ -429,12 +431,18 @@ export function FurniturePanel(props: FurniturePanelProps) {
                       </div>
                     );
                   })}
+                  {/* People press the empty box itself: it adds an item, as "Add Item" does. */}
                   {items.length === 0 && (
-                    <div className="text-center py-6 text-slate-500 text-xs italic border-2 border-dashed border-slate-200 rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => props.onAddItem()}
+                      className="w-full text-center py-6 text-slate-500 text-xs italic border-2 border-dashed border-slate-200 rounded-lg hover:border-emerald-300 hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500 outline-hidden transition-colors"
+                      data-ph="furniture-empty"
+                    >
                       {props.setAsideCount
                         ? 'Nothing on the plan. Add an item, or place one you set aside.'
                         : 'No furniture added. Click "Add Item" to start.'}
-                    </div>
+                    </button>
                   )}
                 </div>
               </>
