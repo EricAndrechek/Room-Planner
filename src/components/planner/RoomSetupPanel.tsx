@@ -27,7 +27,7 @@ import type { Id, Opening, Plan, Room, RoomDims, UnitSystem } from '../../types'
 import { RoomsList, type RoomsListProps } from './RoomsList';
 import { DimensionInput } from './DimensionInput';
 import { RoomShapeFields } from './RoomShapeFields';
-import { StepHeader } from './StepHeader';
+import { StepBody, StepHeader } from './StepHeader';
 import { Segmented } from './Segmented';
 
 interface RoomSetupPanelProps {
@@ -199,9 +199,10 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
       )}
 
       {(isActiveMode || expanded) && (
-        <div
-          className={`p-4 pt-2 space-y-6 border-t border-slate-100 ${!isActiveMode ? 'opacity-60 pointer-events-none' : ''}`}
-          inert={!isActiveMode}
+        <StepBody
+          isActive={isActiveMode}
+          onActivate={props.onActivate}
+          className="p-4 pt-2 space-y-6 border-t border-slate-100"
         >
           <RoomsList plan={plan} unitSystem={unitSystem} {...props.rooms} />
           {several && (
@@ -585,7 +586,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
               <ArrowRight className="w-4 h-4" />
             </button>
           )}
-        </div>
+        </StepBody>
       )}
     </div>
   );

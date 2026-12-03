@@ -490,12 +490,13 @@ export function Planner({ store, initial }: PlannerProps) {
    * A room's name or size pressed (its row in the rooms list, its label on the plan, the size in
    * the header): Room Setup opens on that room with its first size field focused, which also says
    * where focus went to a screen reader. Phones: the sheet comes up to half height first.
+   * It does not mark Room Setup expanded: the active step is always open, and the flag outlived
+   * the step, leaving a dimmed, locked copy of the room fields in Furniture that people pressed.
    */
   const [sizeFocus, setSizeFocus] = useState(0);
   const editRoomSize = (id: Id, from: 'list' | 'plan' | 'header') => {
     selectRoom(id);
     changeDesignMode(DESIGN_MODES.ROOM_SETUP);
-    setRoomSetupExpanded(true);
     expandSheet();
     setSizeFocus((n) => n + 1);
     track('room_size_opened', { from });

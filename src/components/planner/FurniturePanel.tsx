@@ -7,7 +7,7 @@ import { PIECE_PRESETS, type PiecePreset } from '../../lib/edits';
 import type { Frame, PiecePatch } from '../../lib/plans';
 import type { Id, Item, Selection, UnitSystem } from '../../types';
 import { FurnitureCard } from './FurnitureCard';
-import { StepHeader } from './StepHeader';
+import { StepBody, StepHeader } from './StepHeader';
 import type { WarningFix } from './WarningPopover';
 import { Tooltip } from './Tooltip';
 
@@ -320,9 +320,10 @@ export function FurniturePanel(props: FurniturePanelProps) {
       )}
 
       {(isActiveMode || expanded) && (
-        <div
-          className={`p-4 pt-2 space-y-4 border-t border-slate-100 ${!isActiveMode ? 'opacity-60 pointer-events-none' : ''}`}
-          inert={!isActiveMode}
+        <StepBody
+          isActive={isActiveMode}
+          onActivate={props.onActivate}
+          className="p-4 pt-2 space-y-4 border-t border-slate-100"
         >
           <ListToggle
             view={props.view}
@@ -448,7 +449,7 @@ export function FurniturePanel(props: FurniturePanelProps) {
               </>
             )}
           </div>
-        </div>
+        </StepBody>
       )}
     </div>
   );

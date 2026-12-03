@@ -71,3 +71,36 @@ export function StepHeader(p: StepHeaderProps) {
     </button>
   );
 }
+
+interface StepBodyProps {
+  isActive: boolean;
+  /** Pick this step (the same as its Switch to … Mode button). */
+  onActivate: () => void;
+  /** Classes of the section body (padding, spacing). */
+  className: string;
+  children: ReactNode;
+}
+
+/**
+ * Body of a sidebar step. While the step is not the current one its fields are shown dimmed and
+ * inert, and pressing anywhere on them picks the step: people pressed the dimmed room fields in
+ * Furniture again and again (dead clicks) before finding the button or the tab. Keyboard and
+ * screen-reader users have the Switch button above it, so the wrapper is not a second control.
+ * The wrapper is always there so that switching steps does not remount the fields.
+ */
+export function StepBody(p: StepBodyProps) {
+  return (
+    <div
+      onClick={p.isActive ? undefined : p.onActivate}
+      className={p.isActive ? undefined : 'cursor-pointer'}
+      data-testid={p.isActive ? undefined : 'locked-step-body'}
+    >
+      <div
+        className={`${p.className} ${p.isActive ? '' : 'opacity-60 pointer-events-none'}`}
+        inert={!p.isActive}
+      >
+        {p.children}
+      </div>
+    </div>
+  );
+}
