@@ -50,11 +50,23 @@ jobs:
 
       - name: Install Playwright chromium (with system deps)
         if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps chromium
+        run: |
+          # Retried, each attempt capped at 5 minutes: a stalled apt mirror otherwise hangs the job.
+          for i in 1 2 3; do
+            timeout 300 pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::playwright install failed (attempt $i), retrying"; sleep 20
+          done
+          exit 1
 
       - name: Install Playwright system deps only (browser cached)
         if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium
+        run: |
+          # Retried, each attempt capped at 5 minutes: a stalled apt mirror otherwise hangs the job.
+          for i in 1 2 3; do
+            timeout 300 pnpm exec playwright install-deps chromium && exit 0
+            echo "::warning::playwright install failed (attempt $i), retrying"; sleep 20
+          done
+          exit 1
 
       - run: pnpm test:e2e
 
