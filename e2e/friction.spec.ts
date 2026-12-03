@@ -699,6 +699,36 @@ test('the active step header is a plain heading with no status label; the inacti
   await expect(page.getByRole('button', { name: 'Switch to Room Setup Mode' })).toBeVisible();
 });
 
+test('pressing the dimmed fields of the other step switches to that step', async ({ page }) => {
+  // Dead clicks on the locked Room Setup in Furniture (up to 8 in a row before people found the
+  // tab, one reloaded the page): pressing a dimmed field now picks its step.
+  await page.goto('/');
+  await ready(page);
+  await openStep(page, 'furniture');
+  await page.getByRole('button', { name: /^Room Setup/ }).click();
+  const width = page.locator('input[data-ph="room-width"]');
+  await expect(width).toBeVisible();
+  // The field itself is inert (pointer-events none): the press lands on the step body around it.
+  await width.click({ force: true });
+  await expect(page.getByRole('button', { name: /^1\. Room/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByTestId('locked-step-body')).toHaveCount(0);
+  // The fields work now.
+  await width.fill('14');
+  await width.press('Enter');
+  await expect.poll(async () => (await storedDims(page)).width).toBe(14);
+
+  // The other way round: the dimmed furniture list picks Furniture.
+  await page.getByRole('button', { name: /^Furniture/ }).click();
+  await page.getByTestId('locked-step-body').click();
+  await expect(page.getByRole('button', { name: /^2\. (Furniture|Items)$/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
 test('New plan (header and My Floor Plans) keeps the current plan', async ({ page }) => {
   await page.goto('/');
   await ready(page);

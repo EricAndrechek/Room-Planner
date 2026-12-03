@@ -59,6 +59,24 @@ test('the room row in the rooms list: pressing the room being edited goes to its
   await expect(widthField(page)).toBeFocused();
 });
 
+test('after going to a size from the rooms list, Furniture does not keep Room Setup open, locked', async ({
+  page,
+}) => {
+  // Replays 01a235ac, 01a2332b: the room row opened the size, then in Furniture the dimmed, locked
+  // room fields stayed open below and people pressed them over and over.
+  await open(page, ONE);
+  await openStep(page, 'furniture');
+  await openStep(page, 'room');
+  await page.getByTestId('room-row').locator('[data-ph="room-row-size"]').click();
+  await expect(widthField(page)).toBeFocused();
+  await openStep(page, 'furniture');
+  await expect(page.getByRole('button', { name: /^Room Setup/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(widthField(page)).toHaveCount(0);
+});
+
 test('a room label on the plan opens that room in Room Setup, its width focused', async ({
   page,
 }) => {
