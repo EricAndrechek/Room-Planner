@@ -85,12 +85,13 @@ jobs:
           sudo sed -i 's|http://[a-z0-9.-]*archive.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g' \
             /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
 
-      # Downloads retried: a CDN/apt blip should not turn into a failure email.
+      # Downloads retried: a CDN/apt blip should not turn into a failure email. Each attempt is capped
+      # at 5 minutes: a stalled apt mirror otherwise hangs until the job's 25-minute timeout cancels it.
       - name: Install Playwright ${{ matrix.browser }} (with system deps)
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: |
           for i in 1 2 3; do
-            pnpm exec playwright install --with-deps ${{ matrix.browser }} && exit 0
+            timeout 300 pnpm exec playwright install --with-deps ${{ matrix.browser }} && exit 0
             echo "::warning::playwright install failed (attempt $i), retrying"; sleep 20
           done
           exit 1
@@ -99,7 +100,7 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: |
           for i in 1 2 3; do
-            pnpm exec playwright install-deps ${{ matrix.browser }} && exit 0
+            timeout 300 pnpm exec playwright install-deps ${{ matrix.browser }} && exit 0
             echo "::warning::playwright install-deps failed (attempt $i), retrying"; sleep 20
           done
           exit 1
