@@ -73,7 +73,10 @@ export interface WebMcpHost {
 
 // --- Results -----------------------------------------------------------------------------------
 
-/** Why a call failed, as a fixed vocabulary (analytics: never anything from the plan). */
+/**
+ * Why a call failed, as a fixed vocabulary for analytics. A call that worked reports nothing from
+ * the plan; one that failed also reports its input, capped (register.ts).
+ */
 export type ErrorKind =
   | 'bad_argument'
   | 'not_found'

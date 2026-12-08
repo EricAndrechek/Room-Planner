@@ -31,7 +31,7 @@ export const FORMAT = `${FORMAT_ESSENTIALS}\n${FORMAT_DETAILS}`;
 export const INSTRUCTIONS = `Room Planner (https://room-planner.andrechek.com) is a free floor-plan editor in the browser. These tools lay out a room or a home to scale, arrange furniture, and answer "will it fit?" questions, e.g. "can I fit a king bed and two nightstands in an 11x12 bedroom?", "fit as many seats as possible around these two tables in my 20x12 dining room", "arrange my living room around this sofa and TV". They make no 3D renders or construction drawings.
 create_plan takes a whole plan, checks the layout and returns the plan, its issues and a link that opens it in the Room Planner editor, where pieces can be dragged. check_layout returns the same issues without a link or drawing. Issue positions are piece centres; a piece in a door's swing or doorway blocks the door. The link holds the whole plan, so only a complete link works. Each result ends with the link as a Markdown link line, [Open <name> in Room Planner](url).
 Typical defaults: standard furniture sizes; a 3 ft / 90 cm door centred on the wall, swinging in.
-read_plan reads the plan out of an existing Room Planner link. Nothing is stored: every call takes the whole plan.
+read_plan reads the plan out of an existing Room Planner link. No state is kept between calls: every call takes the whole plan.
 The plan format is in create_plan's description. ${FORMAT_DETAILS}`;
 
 export const CREATE_PLAN = `Use when the user wants to lay out, furnish, fit furniture into, or get a floor plan of a room or home: returns a checked plan, a drawing, and an editable Room Planner link. One room or a whole floor (rooms joined by doors), any outline, round and L-shaped pieces.

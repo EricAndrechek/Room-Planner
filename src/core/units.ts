@@ -212,7 +212,7 @@ export const parseToFeet = (
 /**
  * What a typed size looks like, with nothing of what it says: every digit becomes 9, letters and
  * marks stay, at most 12 characters (`11'7"` -> `99'9"`, `2,5 m` -> `9,9 m`). For analytics: which
- * forms people type that are not read.
+ * forms people type that are not read (events also carry the text itself: lib/diagnostics.ts).
  */
 export const inputShape = (input: string): string =>
   input

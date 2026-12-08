@@ -939,7 +939,8 @@ is `*`. `/openapi.json` (OpenAPI 3.1; operationIds `checkLayout`, `createPlanLin
 `readPlanLink`) and `/plan.schema.json` are built by Astro from the Zod schema
 (`src/lib/openapi.ts`), static, so they never invoke the Worker; a unit test validates the
 OpenAPI document. Analytics: `api_called` with `{op, ok, error_kind, rooms, items, unit,
-transport: 'rest'}` and the MCP events' common properties and privacy rules. ChatGPT's and
+transport: 'rest'}` and the MCP events' common properties and privacy rules (a request that
+fails also carries `error_values` and `input_sample`). ChatGPT's and
 Claude.ai's code sandboxes usually have no internet, so `llms.txt` points them at the offline
 `#s=` way instead (section 5).
 
@@ -1045,17 +1046,23 @@ supportedProtocolVersions }`, which lists 2026-07-28 and the 2025-era revisions.
 For `/agents/`, the help page and the FAQ (the server card's description is capped at 100
 characters):
 
-> The MCP server processes each plan in memory to answer the request and then discards it. It
-> stores no plans, has no accounts, and does not log plans. For usage analytics it sends PostHog
-> the tool name, the plan's size and issue counts, the client app's name, the request's headers
+> The MCP server processes each plan in memory to answer the request and then discards it. It has
+> no accounts and no database. For usage analytics it sends PostHog the tool name, whether the
+> call worked, the plan's size and issue counts, the client app's name, the request's headers
 > (such as the user agent and language, never credentials), its IP address and Cloudflare's
-> location and network data for it, like the website's own analytics; never plan content, names
-> or links. A plan link it returns holds the whole plan in the part of the URL after `#`, which
-> browsers do not send to any server.
+> location and network data for it, like the website's own analytics. A call that works records
+> no plan content, names or links. A call that fails also records what failed, so the server can
+> be fixed: which fields were wrong, the values received in them, and the input itself (the plan
+> or link the assistant sent), cut to 2,000 characters. A plan link it returns holds the whole
+> plan in the part of the URL after `#`, which a browser does not send to the server when the
+> link is opened.
 
 `llms.txt` and the FAQ said plans are never uploaded. PR 4 changes that to: never uploaded by the
 app; sent to the MCP server only when an AI assistant is asked to use it (footer, home page, FAQ,
-help and llms.txt; the statement above is `MCP_PRIVACY` in `src/lib/site.ts`).
+help and llms.txt; the statement above is `MCP_PRIVACY` in `src/lib/site.ts`). Since 2026-12-08
+the pages say "saved in your browser, not on a server" instead of "never uploaded": session
+replays show the plan and what is typed, and a failure is reported with a capped sample of what
+failed (`src/lib/diagnostics.ts`), so "never" was no longer exact. `/privacy/` lists all of it.
 
 ### Analytics
 
@@ -1093,10 +1100,15 @@ own Worker metrics.
   `integrity` / `not_a_plan`) and `input_shape` (the argument's type, top-level keys, whether it
   has `version` and `unit`, the number of rooms and items and the first room's and item's keys;
   for a link, its length, whether it parses, `host_kind`, its format (`s`, `j`, `p`, `config`)
-  and payload length). `input_accepted` lists what was read leniently, on any call. Keys,
-  types, counts and lengths only: never values.
-- **Never sent:** plan content, names, labels, coordinates, links, or the denied headers.
-  `$process_person_profile: false`: no person profiles.
+  and payload length). `input_accepted` lists what was read leniently, on any call. Since
+  2026-12-08 a failed call also carries the values, so the failure can be reproduced:
+  `error_values` (the value received at each of `error_paths`, as JSON, 120 characters each, at
+  most 5) and `input_sample` (the tool's arguments as JSON, cut to 2,000 characters; for
+  `read_plan` the link as received; for a REST body that is not JSON or too large, its first
+  2,000 characters). A tool that throws reports `error_name`, `error_message` and
+  `input_sample`. The caps are in `src/core/sample.ts`.
+- **Never sent:** the denied headers, and, for a call that works, plan content, names, labels,
+  coordinates or links. `$process_person_profile: false`: no person profiles.
 - **Identity:** a host-provided anonymous id when there is one, hashed and prefixed by its source:
   ChatGPT's `_meta["openai/subject"]` (`chatgpt_…`), else its `_meta["openai/session"]`
   (`chatgptsession_…`), else an `Mcp-Session-Id` header (`mcpsession_…`; this stateless server
@@ -1198,7 +1210,9 @@ annotations }`, with the annotations `readOnlyHint`, `untrustedContentHint`, `co
   another room, renamed, moved or removed.
 - **Analytics.** `webmcp_tool_called` with `{ tool, ok, error_kind }` (`bad_argument`,
   `not_found`, `not_allowed`, `invalid_plan`, `declined`, `cancelled`, `failed`), and
-  `webmcp_available` once per page load with `{ api, tools }` (a count). Never plan content.
+  `webmcp_available` once per page load with `{ api, tools }` (a count). No plan content for a
+  call that works; a call that fails (other than `declined` or `cancelled`) adds `error_message`
+  and `input_sample` (the input as JSON, cut to 2,000 characters).
 - **Testing.** Unit tests call each tool against a fake host and register them with a fake
   `modelContext` (both names, abort, refusals, undo). `e2e/webmcp.spec.ts` injects a fake
   `document.modelContext`, adds a piece (selected, announced, removed by Undo) and replaces the

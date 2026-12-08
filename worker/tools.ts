@@ -23,6 +23,7 @@ import {
   roundNum,
 } from '../src/core/units';
 import { doorConnections, roomName } from '../src/core/floor';
+import { jsonSample, rawSample } from '../src/core/sample';
 import { planLink } from './link';
 import {
   acceptedLines,
@@ -57,7 +58,10 @@ export interface ToolOutcome {
   isError?: boolean;
   /** For an invalid plan: one line per problem, `path: message` (the REST API's `errors`). */
   details?: string[];
-  /** Counts for usage analytics (analytics.ts): never names, labels or coordinates. */
+  /**
+   * For usage analytics (analytics.ts). A call that worked: counts only, never names, labels or
+   * coordinates. A call that failed: also `diag`, which holds what failed.
+   */
   stats: ToolStats;
 }
 
@@ -86,8 +90,10 @@ export interface ToolStats {
   /** What was taken leniently (input.ts), on any call. */
   accepted?: Accepted[];
   /**
-   * For a failed call: which fields failed (`error_paths`, `error_codes`) and the shape of the
-   * input (`input_shape`): keys, types and counts, never values.
+   * For a failed call only: which fields failed (`error_paths`, `error_codes`), the value received
+   * at each (`error_values`), the shape of the input (`input_shape`: keys, types and counts) and
+   * the input itself, cut to 2,000 characters (`input_sample`), so the failure can be reproduced.
+   * Never set on a call that worked.
    */
   diag?: Record<string, unknown>;
 }
@@ -182,6 +188,15 @@ const fail = (
 });
 
 /**
+ * A failed call's outcome with the input that failed (`input_sample`: the tool's arguments as
+ * JSON, cut to 2,000 characters), for analytics. Only ever called on a failure.
+ */
+const withInput = (outcome: ToolOutcome, input: unknown): ToolOutcome => ({
+  ...outcome,
+  stats: { ...outcome.stats, diag: { ...outcome.stats.diag, input_sample: rawSample(input) } },
+});
+
+/**
  * The smallest valid plan, for error replies: a 10 x 12 ft room with a bed against its top wall.
  * worker/input.test.ts checks that it loads.
  */
@@ -237,7 +252,7 @@ export function readPlanInput(raw: unknown): ReadInput {
   const result = loadPlan(value, 'strict');
   if (!result.ok) {
     const diag = (issues: LoadIssue[] = []) => ({
-      diag: { ...(issues.length ? issueDiag(issues) : {}), input_shape: planShape(raw) },
+      diag: { ...(issues.length ? issueDiag(issues, value) : {}), input_shape: planShape(raw) },
       accepted,
     });
     if (result.reason === 'newer') {
@@ -362,7 +377,7 @@ const toFeet = (value: number, unit: Unit) => value * FEET_PER_UNIT[unit];
 /** `create_plan`: check a plan and make its edit link. */
 export async function createPlan(args: { plan?: unknown }, origin: string): Promise<ToolOutcome> {
   const input = readPlanInput(args.plan);
-  if (!input.ok) return input.outcome;
+  if (!input.ok) return withInput(input.outcome, args);
   const { plan, unit, unitSystem, warnings, accepted } = input;
   const issues = [...warnings, ...checkLayout(plan, { unitSystem })];
   const summary = summarize(plan, unitSystem);
@@ -397,18 +412,28 @@ const linkLines = (name: string, url: string): string[] => [
 /** `check_layout`: every layout problem, no link and no drawing. */
 export function checkPlan(args: { plan?: unknown; minClearance?: unknown }): ToolOutcome {
   const input = readPlanInput(args.plan);
-  if (!input.ok) return input.outcome;
+  if (!input.ok) return withInput(input.outcome, args);
   const { plan, unit, unitSystem, warnings, accepted } = input;
   const mc =
     typeof args.minClearance === 'string' && /^\s*\d+(\.\d*)?\s*$/.test(args.minClearance)
       ? Number(args.minClearance)
       : args.minClearance;
   if (mc !== undefined && (typeof mc !== 'number' || !Number.isFinite(mc) || mc < 0)) {
-    return failure(
-      "minClearance must be a number of 0 or more, in the plan's unit.",
-      'bad_argument',
-      undefined,
-      { accepted, diag: { error_paths: ['minClearance'], input_shape: { type: typeof mc } } },
+    return withInput(
+      failure(
+        "minClearance must be a number of 0 or more, in the plan's unit.",
+        'bad_argument',
+        undefined,
+        {
+          accepted,
+          diag: {
+            error_paths: ['minClearance'],
+            error_values: [jsonSample(args.minClearance)],
+            input_shape: { type: typeof mc },
+          },
+        },
+      ),
+      args,
     );
   }
   const minClearance = typeof mc === 'number' ? toFeet(mc, unit) : undefined;
@@ -433,9 +458,13 @@ export async function readPlan(
   const site = new URL(origin);
   const looksLike = `A Room Planner link looks like ${site.origin}/#s=… : the whole plan is encoded after #s=, #j= or #p= (or in ?config= on older links).`;
   const { url, accepted } = lenientUrl(args);
+  // On a failure: the link as it was received (the arguments, when `url` is not text).
   const extra = () => ({
     accepted,
-    diag: { input_shape: urlShape({ ...args, url }, site.hostname) },
+    diag: {
+      input_shape: urlShape({ ...args, url }, site.hostname),
+      input_sample: rawSample(typeof args.url === 'string' ? args.url : args),
+    },
   });
   if (typeof url !== 'string' || !url.trim()) {
     return failure(

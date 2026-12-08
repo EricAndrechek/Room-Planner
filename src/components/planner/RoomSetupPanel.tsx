@@ -349,6 +349,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           max={wallLen}
                           clamp={{ max: 'the whole wall', min: 'the narrowest door' }}
                           label="Door width"
+                          field="door-width"
                           unitSystem={unitSystem}
                         />
                       </div>
@@ -368,6 +369,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           max={Math.max(0, wallLen - place.width)}
                           clamp={OPENING_POSITION_CLAMP}
                           label="Door position"
+                          field="door-position"
                           unitSystem={unitSystem}
                         />
                       </div>
@@ -541,6 +543,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           max={wallLen}
                           clamp={{ max: 'the whole wall', min: 'the narrowest window' }}
                           label="Window width"
+                          field="window-width"
                           unitSystem={unitSystem}
                         />
                       </div>
@@ -560,6 +563,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           max={Math.max(0, wallLen - place.width)}
                           clamp={OPENING_POSITION_CLAMP}
                           label="Window position"
+                          field="window-position"
                           unitSystem={unitSystem}
                         />
                       </div>

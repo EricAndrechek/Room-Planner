@@ -3,7 +3,7 @@ export const SITE_NAME = 'Room Planner';
 export const SITE_ALT_NAME = 'RoomPlanner';
 export const DEFAULT_TITLE = 'Room Planner — Free Online Room Layout & Furniture Planner';
 export const DEFAULT_DESCRIPTION =
-  'Plan your room layout for free in your browser. Set room dimensions, add doors, windows and furniture, drag and rotate pieces, and share your floor plan with a link. No sign-up — your data stays on your device.';
+  'Plan your room layout for free in your browser. Set room dimensions, add doors, windows and furniture, drag and rotate pieces, and share your floor plan with a link. No sign-up — your plans are saved on your device.';
 export const THEME_COLOR = '#4f46e5';
 export const OG_IMAGE = {
   path: 'og-image.png',
@@ -38,10 +38,11 @@ export const MCP_PATH = 'mcp';
 
 /**
  * What the MCP server does with a plan (docs/design/plan-format.md, section 7): one wording for
- * /agents/, the help page and the FAQ.
+ * /agents/, the help page, the privacy page and llms.txt. It must say exactly what
+ * worker/analytics.ts sends: change them together.
  */
 export const MCP_PRIVACY =
-  "The MCP server processes each plan in memory to answer the request and then discards it. It stores no plans, has no accounts, and does not log plans. For usage analytics it sends PostHog the tool name, the plan's size and issue counts, the client app's name, the request's headers (such as the user agent and language, never credentials), its IP address and Cloudflare's location and network data for it, like the website's own analytics; never plan content, names or links. A plan link it returns holds the whole plan in the part of the URL after #, which browsers do not send to any server.";
+  "The MCP server processes each plan in memory to answer the request and then discards it. It has no accounts and no database. For usage analytics it sends PostHog the tool name, whether the call worked, the plan's size and issue counts, the client app's name, the request's headers (such as the user agent and language, never credentials), its IP address and Cloudflare's location and network data for it, like the website's own analytics. A call that works records no plan content, names or links. A call that fails also records what failed, so the server can be fixed: which fields were wrong, the values received in them, and the input itself (the plan or link the assistant sent), cut to 2,000 characters. A plan link it returns holds the whole plan in the part of the URL after #, which a browser does not send to the server when the link is opened.";
 
 /**
  * Readable plan links (`#p=`, src/core/share/readable.ts; docs/design/plan-format.md, section 5):

@@ -8,7 +8,8 @@
  * nothing, and `unregisterTool(name)` or `provideContext({ tools })`: those are handled too. A
  * registration the browser refuses (the `tools` permission policy, a duplicate) is ignored.
  */
-import { track } from '../lib/analytics';
+import { MAX_VALUE, clip, rawSample } from '../core/sample';
+import { track, type AnalyticsProps } from '../lib/analytics';
 import { confirmReplace } from './confirm';
 import schemas from './schemas.json';
 import { createTools, type Outcome, type WebMcpHost } from './tools';
@@ -35,6 +36,16 @@ export interface ToolInit {
 export type PlannerHost = Omit<WebMcpHost, 'confirm'> & Partial<Pick<WebMcpHost, 'confirm'>>;
 
 const SCHEMAS = schemas as Record<string, object>;
+
+/**
+ * For a call that failed (not one the user declined or cancelled): the message the assistant got
+ * back and the input that failed, as JSON cut to 2,000 characters, so it can be reproduced.
+ * Nothing for a call that worked.
+ */
+const failedCall = (outcome: Outcome, input: unknown): AnalyticsProps =>
+  outcome.ok || outcome.kind === 'declined' || outcome.kind === 'cancelled'
+    ? {}
+    : { error_message: clip(outcome.error, MAX_VALUE), input_sample: rawSample(input) };
 
 /** What the agent gets back: the result, or `{error}` with a message it can act on. */
 const reply = (outcome: Outcome): unknown => (outcome.ok ? outcome.data : { error: outcome.error });
@@ -71,6 +82,7 @@ export async function registerTools(
         tool: tool.name,
         ok: outcome.ok,
         error_kind: outcome.ok ? null : outcome.kind,
+        ...failedCall(outcome, input),
       });
       return reply(outcome);
     },

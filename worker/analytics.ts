@@ -9,9 +9,14 @@
  * client's self-reported name and version, whether that client is a hosted service or runs
  * locally, the protocol version, the request's headers except credentials (`h_*`), Cloudflare's
  * network and location data for the request (`cf_*`), the environment, and the caller's IP as
- * `$ip` for PostHog's GeoIP, as for the website's own analytics. Never plan content, names,
- * labels or links. A failed call adds the failing fields' paths and issue codes and the input's
- * shape (keys, types, counts, lengths: never values). Events have no person profile.
+ * `$ip` for PostHog's GeoIP, as for the website's own analytics. Events have no person profile.
+ *
+ * A call that worked sends no plan content, names, labels or links. A call that FAILED also sends
+ * what failed, so the server can be fixed: the failing fields' paths and issue codes, the value
+ * received at each (`error_values`: up to 5, as JSON, 120 characters each), the input's shape
+ * (keys, types, counts, lengths) and the input itself cut to 2,000 characters (`input_sample`: the
+ * tool's arguments as JSON; for `read_plan`, the link). The privacy page says so
+ * (src/pages/privacy.astro, `MCP_PRIVACY` in src/lib/site.ts): keep the three in step.
  */
 import type { Issue, ToolStats } from './tools';
 
@@ -166,7 +171,15 @@ export function cfProps(cf: Record<string, unknown> | undefined): Record<string,
 export type Activity =
   | { kind: 'initialize'; clientName?: string; clientVersion?: string; protocol?: string }
   | { kind: 'tool'; tool: string; ok: boolean; stats?: ToolStats; durationMs: number }
-  | { kind: 'tool_failed'; tool: string; durationMs: number }
+  | {
+      kind: 'tool_failed';
+      tool: string;
+      durationMs: number;
+      /** What the tool threw (`errorProps`). */
+      error?: { error_name: string; error_message: string };
+      /** The tool's arguments as JSON, cut to 2,000 characters. */
+      inputSample?: string;
+    }
   | { kind: 'resource'; uri: string }
   | { kind: 'api'; op: string; ok: boolean; stats?: ToolStats; durationMs: number }
   | { kind: 'rate_limited'; transport?: 'mcp' | 'rest' };
@@ -188,14 +201,18 @@ export interface RequestContext {
 }
 
 /**
- * Why a call's input failed, without its content: failing field paths and issue codes, the shape
- * of the input (keys, types, counts, lengths), and what was taken leniently (worker/input.ts).
+ * What was taken leniently (worker/input.ts, on any call), and, for a call that failed, why:
+ * failing field paths and issue codes, the values received there, the shape of the input (keys,
+ * types, counts, lengths) and a capped sample of the input. `diag` is only set on a failure
+ * (worker/tools.ts), so a call that worked carries none of these.
  */
 const inputProps = (stats?: ToolStats) => ({
   ...(stats?.accepted?.length ? { input_accepted: stats.accepted } : {}),
   ...(stats?.diag?.error_paths ? { error_paths: stats.diag.error_paths } : {}),
   ...(stats?.diag?.error_codes ? { error_codes: stats.diag.error_codes } : {}),
+  ...(stats?.diag?.error_values ? { error_values: stats.diag.error_values } : {}),
   ...(stats?.diag?.input_shape ? { input_shape: stats.diag.input_shape } : {}),
+  ...(stats?.diag?.input_sample ? { input_sample: stats.diag.input_sample } : {}),
 });
 
 const severityCounts = (issues: Issue[] = []) => ({
@@ -271,6 +288,8 @@ export async function buildEvents(
           ok: false,
           error_kind: 'internal',
           duration_ms: a.durationMs,
+          ...a.error,
+          ...(a.inputSample ? { input_sample: a.inputSample } : {}),
         });
       case 'resource':
         return event('mcp_resource_read', { uri: a.uri });

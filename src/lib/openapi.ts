@@ -153,7 +153,7 @@ export function openApiSpec(site: string): Record<string, unknown> {
         `Free, no account and no key. The same operations as ${SITE_NAME}'s MCP server (${origin}/mcp). ` +
         'Write a plan, call checkLayout and fix every error and warning (move the pieces it names) until there are none, then createPlanLink, and give the user the link as Markdown link text, never the bare URL. ' +
         'An assistant that can only open web pages checks a link it wrote with GET /api/plan?url=<the link, URL-encoded> (or ?p=<the text after #p=>), which answers it in Markdown. ' +
-        'Nothing is stored: every call takes the whole plan. Limit: 120 requests a minute per address. ' +
+        'No state is kept between calls: every call takes the whole plan. Limit: 120 requests a minute per address. ' +
         `Privacy: ${origin}/privacy/.`,
       contact: {
         name: 'Room Planner on GitHub',

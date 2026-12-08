@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileDown, ImageDown, LoaderCircle, Printer } from 'lucide-react';
 import { captureError, track } from '../../lib/analytics';
+import { exportFailureProps } from '../../lib/diagnostics';
 import { defaultPaper, type Paper } from '../../lib/export/paper';
 import type { PlanInput } from '../../lib/export/exportPlan';
 import { doorsOf, shownPieces, windowsOf } from '../../lib/plans';
@@ -88,6 +89,12 @@ export function ExportModal({ isOpen, onClose, plan, unitSystem, projectName }: 
       }
     } catch (err) {
       captureError(err, { source: `export_${action}` });
+      // What was being exported, and the plan (capped), to reproduce it.
+      track('export_failed', {
+        ...props,
+        ...(action === 'pdf' ? { paper } : {}),
+        ...exportFailureProps(action, err, plan),
+      });
       setError('Export failed. Please try again.');
     } finally {
       setBusy(null);

@@ -152,6 +152,8 @@ describe('error replies a model can act on in one retry', () => {
     expect(!r.ok && r.outcome.stats.diag).toMatchObject({
       error_paths: ['plan.unit', 'plan.rooms.0.outline', 'plan.items.0.width'],
       error_codes: ['invalid_value', 'too_small'],
+      // What was received at each path (analytics, failed calls only): a missing field says so.
+      error_values: ['undefined', expect.stringMatching(/^\[\{"x":/), '0'],
     });
   });
 

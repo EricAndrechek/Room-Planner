@@ -63,7 +63,7 @@ describe('registerTools', () => {
     expect(tools.size).toBe(0);
   });
 
-  test('execute: the result as JSON-ready data, errors as {error}; tracked without content', async () => {
+  test('execute: the result as JSON-ready data, errors as {error}; a call that worked is tracked without content', async () => {
     vi.stubGlobal('window', { posthog: { capture } });
     const { mc, tools } = specContext();
     const p = host();
@@ -88,9 +88,20 @@ describe('registerTools', () => {
     const calls = capture.mock.calls.filter(([e]) => e === 'webmcp_tool_called');
     expect(calls).toEqual([
       ['webmcp_tool_called', { tool: 'add_item', ok: true, error_kind: null }],
-      ['webmcp_tool_called', { tool: 'update_item', ok: false, error_kind: 'not_found' }],
+      [
+        'webmcp_tool_called',
+        {
+          tool: 'update_item',
+          ok: false,
+          error_kind: 'not_found',
+          // A failed call says what failed: the reply and the input, to reproduce it.
+          error_message: expect.stringContaining('nope'),
+          input_sample: '{"id":"nope"}',
+        },
+      ],
     ]);
-    expect(JSON.stringify(capture.mock.calls)).not.toContain('Secret');
+    // Nothing from the plan on the call that worked.
+    expect(JSON.stringify(calls[0])).not.toContain('Secret');
   });
 
   test('replace_plan resolves on the answer: yes replaces, no is an error', async () => {

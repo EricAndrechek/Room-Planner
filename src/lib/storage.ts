@@ -31,12 +31,17 @@
  *
  * A write that fails (storage full, or blocked) leaves the app working in memory, and the old
  * keys and the new keys keep what they held; the planner says so once (`onFailure`).
+ *
+ * What could not be read at start-up is listed by `loadProblems()`, each with why and a capped
+ * sample of the stored text, for analytics (lib/persist.ts reports them; lib/diagnostics.ts).
  */
 import { loadPlan, type LoadResult } from '../core/load';
 import { PLAN_VERSION } from '../core/schema';
 import { detectVersion } from '../core/version';
 import type { DesignMode, LockedProject, Plan, Project, UnitSystem } from '../types';
+import type { AnalyticsProps } from './analytics';
 import { DESIGN_MODES, isDesignMode, isUnitSystem } from './constants';
+import { errorProps, readFailureProps, textSample } from './diagnostics';
 import { APP_PLAN_VERSION } from './planVersion';
 import { DEFAULT_PLAN_NAME, editablePlan, samePlan, starterPlan, withDoc } from './plans';
 
@@ -209,6 +214,42 @@ const openStored = (doc: unknown): Opened => {
   return { ok: true, plan: e.plan, from: r.from };
 };
 
+/** Stored texts reported per start-up, at most. */
+const MAX_PROBLEMS = 5;
+
+/**
+ * Why a stored text was not opened, for analytics: where it was, why (not JSON, the first failing
+ * field and its value, or the version), its fingerprint and a capped sample of it. Only called
+ * for something that was not opened, so reading it a second time here costs nothing otherwise.
+ * `planOf` picks the plan out of the stored value (a saved plan is `{ id, ..., plan }`).
+ */
+const storedProblem = (
+  where: string,
+  text: string,
+  planOf: (doc: unknown) => unknown = (doc) => doc,
+): AnalyticsProps => {
+  const base = { where, fingerprint: fingerprint(text), ...textSample(text) };
+  const doc = parse(text);
+  if (doc === undefined) return { ...base, problem: 'not_json' };
+  const plan = planOf(doc);
+  const version = detectVersion(plan);
+  if (version !== null && version > APP_PLAN_VERSION) return { ...base, problem: 'newer', version };
+  const r = loadPlan(plan, 'lenient', { lengthsInFeet: true });
+  if (!r.ok) {
+    const why =
+      r.reason === 'newer'
+        ? ({ problem: 'newer', version: r.version } as const)
+        : ({ problem: 'invalid', issues: r.issues } as const);
+    return { ...base, ...readFailureProps(why, plan) };
+  }
+  const e = editablePlan(r.plan);
+  if (!e.ok) return { ...base, ...readFailureProps({ problem: 'unsupported', why: e.why }, plan) };
+  // The plan reads; what holds it does not (a saved plan without an id).
+  return { ...base, problem: 'unreadable' };
+};
+
+const planOfEntry = (doc: unknown): unknown => (isObject(doc) ? doc.plan : undefined);
+
 /** One element of `room-planner-plans`, with its source text. */
 type Entry =
   | { kind: 'plan'; text: string; project: Project; from: number }
@@ -375,15 +416,27 @@ export interface PlanStore {
    * plans we cannot open stay byte for byte, plans in `deleted` go. Returns the merged list.
    */
   savePlans(projects: Project[], deleted?: ReadonlySet<string>): SavedPlans;
-  /** A write failed (storage full or blocked): called on every failure. */
-  onFailure(listener: (what: 'write' | 'backup') => void): () => void;
+  /**
+   * A write failed (storage full or blocked): called on every failure, with the key, the size of
+   * what was being written and the error.
+   */
+  onFailure(listener: (what: 'write' | 'backup', detail: AnalyticsProps) => void): () => void;
+  /**
+   * What the last `load` could not read (a saved or working plan that is damaged, too new or not
+   * supported; a v3 plan that did not migrate): why, with a capped sample each. At most 5.
+   */
+  loadProblems(): AnalyticsProps[];
   /** Whether a write has failed this session. */
   hasFailed(): boolean;
   readonly storage: StorageLike;
 }
 
 export function createPlanStore(storage: StorageLike): PlanStore {
-  const listeners = new Set<(what: 'write' | 'backup') => void>();
+  const listeners = new Set<(what: 'write' | 'backup', detail: AnalyticsProps) => void>();
+  let problems: AnalyticsProps[] = [];
+  const problem = (p: () => AnalyticsProps) => {
+    if (problems.length < MAX_PROBLEMS) problems.push(p());
+  };
   let failed = false;
   let workingLocked = false;
   /** A stored plan in an older format: back up the raw keys before the first write over it. */
@@ -393,9 +446,9 @@ export function createPlanStore(storage: StorageLike): PlanStore {
   /** Parsed entries by their source text, so a save parses only what changed. */
   let cache = new Map<string, Entry>();
 
-  const fail = (what: 'write' | 'backup') => {
+  const fail = (what: 'write' | 'backup', key: string, size: number, err: unknown) => {
     failed = true;
-    for (const l of listeners) l(what);
+    for (const l of listeners) l(what, { what, key, size, ...errorProps(err) });
   };
 
   const set = (key: string, value: string): boolean => {
@@ -404,7 +457,7 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       return true;
     } catch (err) {
       console.error(`Failed to write ${key}:`, err);
-      fail('write');
+      fail('write', key, value.length, err);
       return false;
     }
   };
@@ -421,7 +474,8 @@ export function createPlanStore(storage: StorageLike): PlanStore {
     } catch (err) {
       console.error(`Failed to write ${KEYS.backup}:`, err);
       backupFailed = true;
-      fail('backup');
+      const size = (raw.plans?.length ?? 0) + (raw.working?.length ?? 0);
+      fail('backup', KEYS.backup, size, err);
       return false;
     }
   };
@@ -534,11 +588,22 @@ export function createPlanStore(storage: StorageLike): PlanStore {
   const migrate = (now: Date): PersistedState => {
     const iso = now.toISOString();
     const legacy = readLegacy(storage);
+    if (legacy.projectsRaw !== null && !Array.isArray(parse(legacy.projectsRaw))) {
+      const raw = legacy.projectsRaw;
+      problem(() => ({ ...storedProblem('legacy_plans', raw), problem: 'not_a_list' }));
+    }
     const projects = legacyProjects(legacy.projectsRaw)
-      .map((p) => fromLegacyProject(p, iso))
+      .map((p) => {
+        const project = fromLegacyProject(p, iso);
+        if (!project) problem(() => storedProblem('legacy_plan', JSON.stringify(p.data)));
+        return project;
+      })
       .filter((p): p is Project => p !== null);
     const current = projects.find((p) => p.id === legacy.currentProjectId) ?? null;
     const opened = openStored(legacy.doc);
+    if (!opened.ok && !legacy.firstVisit) {
+      problem(() => storedProblem('legacy_working', JSON.stringify(legacy.doc)));
+    }
     const name = current?.plan.name ?? DEFAULT_PLAN_NAME;
     const plan = withDoc(opened.ok ? opened.plan : starterPlan(), name, legacy.unitSystem);
 
@@ -609,10 +674,15 @@ export function createPlanStore(storage: StorageLike): PlanStore {
   };
 
   const load: PlanStore['load'] = (now = new Date()) => {
+    problems = [];
     const hasNew = [KEYS.plans, KEYS.working, KEYS.ui].some((k) => safeGet(storage, k) !== null);
     if (!hasNew) return migrate(now);
 
-    const list = entries(safeGet(storage, KEYS.plans));
+    const plansRaw = safeGet(storage, KEYS.plans);
+    if (plansRaw !== null && splitJsonArray(plansRaw) === null) {
+      problem(() => ({ ...storedProblem('plans', plansRaw), problem: 'not_a_list' }));
+    }
+    const list = entries(plansRaw);
     const projects: Project[] = [];
     const locked: LockedProject[] = [];
     const seen = new Set<string>();
@@ -622,7 +692,10 @@ export function createPlanStore(storage: StorageLike): PlanStore {
         seen.add(e.project.id);
         projects.push(e.project);
         if (e.from < PLAN_VERSION) needsBackup = true;
-      } else if (e.kind === 'locked') locked.push(e.locked);
+      } else {
+        if (e.kind === 'locked') locked.push(e.locked);
+        problem(() => storedProblem('plan', e.text, planOfEntry));
+      }
     }
 
     const ui = readUi();
@@ -634,6 +707,7 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       const doc = parse(workingRaw);
       const opened =
         doc === undefined ? ({ ok: false, reason: 'invalid' } as const) : openStored(doc);
+      if (!opened.ok) problem(() => storedProblem('working', workingRaw));
       if (opened.ok) {
         plan = opened.plan;
         if (opened.from < PLAN_VERSION) needsBackup = true;
@@ -678,6 +752,7 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       return () => void listeners.delete(l);
     },
     hasFailed: () => failed,
+    loadProblems: () => problems,
     storage,
   };
 }

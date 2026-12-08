@@ -19,7 +19,7 @@ export const pwaOptions = {
     name: 'Room Planner',
     short_name: 'Room Planner',
     description:
-      'Plan your room layout: set dimensions, add doors, windows and furniture, then drag, rotate and share. Works offline; your data stays on your device.',
+      'Plan your room layout: set dimensions, add doors, windows and furniture, then drag, rotate and share. Works offline; your plans are saved on your device.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildEvents, clientKind, environmentOf, identify, uaFamily } from './analytics';
 import { handleMcp, type Env } from './http';
+import { planLink } from './link';
+import { readPlanInput } from './tools';
 
 const env = { ASSETS: { fetch: async () => new Response('') } } as unknown as Env;
 
@@ -85,6 +87,13 @@ async function run(
   return { response, sent, pending };
 }
 
+/** A link to `plan` on the site, as create_plan makes it. */
+const planLinkFor = async (plan: unknown): Promise<string> => {
+  const read = readPlanInput(plan);
+  if (!read.ok) throw new Error('the fixture plan must be valid');
+  return planLink(read.plan, 'https://room-planner.andrechek.com');
+};
+
 const callTool = (name: string, args: unknown) => ({
   jsonrpc: '2.0',
   id: 1,
@@ -158,18 +167,46 @@ describe('MCP usage analytics', () => {
     expect(e.properties.issue_codes).toContain('door_blocked');
   });
 
-  it('reports why a call failed, as a fixed vocabulary', async () => {
-    const { sent } = await run(callTool('read_plan', { url: 'https://example.com/#s=AAAA' }));
+  it('a call that worked carries no sample of its input, whatever was read leniently', async () => {
+    for (const body of [
+      callTool('create_plan', { plan: bedroom }),
+      callTool('check_layout', { plan: JSON.stringify(bedroom), minClearance: 30 }),
+    ]) {
+      const { sent } = await run(body);
+      const raw = sent[0]!.body;
+      const e = JSON.parse(raw).batch[0];
+      expect(e.properties.ok).toBe(true);
+      for (const key of ['input_sample', 'error_values', 'error_paths', 'input_shape']) {
+        expect(e.properties).not.toHaveProperty(key);
+      }
+      for (const secret of ['Secret Bedroom Name', 'Private Room Label', 'Grandmas Quilt Bed']) {
+        expect(raw).not.toContain(secret);
+      }
+    }
+    const link = await planLinkFor(bedroom);
+    const read = await run(callTool('read_plan', { url: link }));
+    const r = JSON.parse(read.sent[0]!.body).batch[0];
+    expect(r.properties).toMatchObject({ tool: 'read_plan', ok: true });
+    expect(r.properties).not.toHaveProperty('input_sample');
+    expect(read.sent[0]!.body).not.toContain(link.slice(-40));
+  });
+
+  it('reports why a call failed, as a fixed vocabulary, with the link that failed', async () => {
+    const url = 'https://example.com/#s=AAAA';
+    const { sent } = await run(callTool('read_plan', { url }));
     const e = JSON.parse(sent[0]!.body).batch[0];
     expect(e.properties).toMatchObject({
       tool: 'read_plan',
       ok: false,
       error_kind: 'damaged_link',
+      // The link as it was received: how it was damaged can be seen.
+      input_sample: url,
     });
-    expect(sent[0]!.body).not.toContain('example.com');
   });
 
-  it('says which fields of a failed call were wrong and what shape the input had, not its content', async () => {
+  // The privacy contract (src/pages/privacy.astro, MCP_PRIVACY): a call that FAILS also records
+  // what failed, so the server can be fixed; nothing beyond these capped properties.
+  it('a failed call says which fields were wrong, what was received there and what was sent', async () => {
     const plan = {
       version: 4,
       name: 'Secret Bedroom Name',
@@ -178,16 +215,14 @@ describe('MCP usage analytics', () => {
       items: [{ id: 'i', label: 'Grandmas Quilt Bed', width: 'wide', depth: 5 }],
     };
     const { sent } = await run(callTool('create_plan', { plan }));
-    const body = sent[0]!.body;
-    for (const secret of ['Secret Bedroom', 'Private Room', 'Grandmas', 'wide']) {
-      expect(body).not.toContain(secret);
-    }
-    const e = JSON.parse(body).batch[0];
+    const e = JSON.parse(sent[0]!.body).batch[0];
     expect(e.properties).toMatchObject({
       ok: false,
       error_kind: 'invalid_plan',
       error_paths: ['plan.rooms.0.outline', 'plan.items.0.width'],
       error_codes: ['invalid_type', 'too_small'],
+      // The value at each failing path, as JSON: text stays text.
+      error_values: ['[{"x":0,"y":0}]', '"wide"'],
       input_shape: {
         type: 'object',
         keys: ['version', 'name', 'unit', 'rooms', 'items'],
@@ -197,6 +232,8 @@ describe('MCP usage analytics', () => {
         items: 1,
         room_keys: ['id', 'name', 'outline'],
       },
+      // The tool's arguments as they were sent.
+      input_sample: JSON.stringify({ plan }),
     });
 
     const link = await run(
@@ -211,7 +248,109 @@ describe('MCP usage analytics', () => {
       format: 's',
       payload_length: 4,
     });
-    expect(link.sent[0]!.body).not.toContain('AAAA');
+    expect(r.properties.input_sample).toBe('https://room-planner.andrechek.com/#s=AAAA');
+    expect(r.properties).not.toHaveProperty('error_values');
+  });
+
+  it('what a failed call records is capped: 5 values of 120 characters, 2,000 of input', async () => {
+    const plan = {
+      version: 4,
+      unit: 'ft',
+      rooms: [{ id: 'r', name: 'n'.repeat(9000), outline: 'o'.repeat(900) }],
+      items: Array.from({ length: 12 }, (_, i) => ({
+        id: `i${i}`,
+        label: 'l'.repeat(900),
+        width: 'w'.repeat(900),
+        depth: 1,
+      })),
+    };
+    const { sent } = await run(callTool('create_plan', { plan }));
+    const p = JSON.parse(sent[0]!.body).batch[0].properties;
+    expect(p.ok).toBe(false);
+    expect(p.error_paths).toHaveLength(5);
+    expect(p.error_values).toHaveLength(5);
+    for (const v of p.error_values) expect(v.length).toBeLessThanOrEqual(120);
+    expect(p.input_sample).toHaveLength(2000);
+    // The whole event stays small, whatever the size of the plan.
+    expect(JSON.stringify(p).length).toBeLessThan(8000);
+
+    const longLink = `https://room-planner.andrechek.com/#s=${'A'.repeat(9000)}`;
+    const read = await run(callTool('read_plan', { url: longLink }));
+    const r = JSON.parse(read.sent[0]!.body).batch[0].properties;
+    expect(r.error_kind).toBe('damaged_link');
+    expect(r.input_sample).toBe(longLink.slice(0, 2000));
+  });
+
+  it('a bad argument and a body that is not JSON are sampled too', async () => {
+    const check = await run(callTool('check_layout', { plan: bedroom, minClearance: 'two feet' }));
+    const c = JSON.parse(check.sent[0]!.body).batch[0].properties;
+    expect(c).toMatchObject({
+      ok: false,
+      error_kind: 'bad_argument',
+      error_paths: ['minClearance'],
+      error_values: ['"two feet"'],
+    });
+    expect(c.input_sample.length).toBeLessThanOrEqual(2000);
+
+    const body = `{"version":4,"rooms":[${'x'.repeat(5000)}`;
+    const pending: Promise<unknown>[] = [];
+    const sent: string[] = [];
+    const response = await handleMcp(
+      new Request('https://room-planner.andrechek.com/api/plan/check', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+      }),
+      env,
+      { waitUntil: (p) => void pending.push(p) },
+      async (_url, init) => {
+        sent.push(String(init?.body));
+        return new Response('{}');
+      },
+    );
+    expect(response.status).toBe(400);
+    await response.text();
+    await Promise.all(pending);
+    const a = JSON.parse(sent[0]!).batch[0];
+    expect(a.event).toBe('api_called');
+    expect(a.properties).toMatchObject({
+      op: 'check',
+      ok: false,
+      error_kind: 'bad_json',
+      input_shape: { type: 'body', length: body.length },
+      input_sample: body.slice(0, 2000),
+    });
+  });
+
+  it('a tool that throws reports the error and what it was given', async () => {
+    const events = await buildEvents(
+      [
+        {
+          kind: 'tool_failed',
+          tool: 'create_plan',
+          durationMs: 3,
+          error: { error_name: 'RangeError', error_message: 'Invalid array length' },
+          inputSample: '{"plan":{"version":4}}',
+        },
+      ],
+      {
+        hostname: 'room-planner.andrechek.com',
+        ip: '198.51.100.23',
+        userAgent: 'node',
+        headers: {},
+        hostIds: {},
+        serverVersion: '1.0.0',
+        now: 0,
+      },
+    );
+    expect(events[0]!.properties).toMatchObject({
+      tool: 'create_plan',
+      ok: false,
+      error_kind: 'internal',
+      error_name: 'RangeError',
+      error_message: 'Invalid array length',
+      input_sample: '{"plan":{"version":4}}',
+    });
   });
 
   it('reports REST API calls as api_called, with the same rules', async () => {

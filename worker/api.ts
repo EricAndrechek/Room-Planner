@@ -17,6 +17,7 @@
  * are http.ts's, shared with /mcp.
  */
 import { LLM_BOT_UA } from '@wave-rf/cloudflare-md-router';
+import { rawSample } from '../src/core/sample';
 import type { Activity } from './analytics';
 import {
   checkPlan,
@@ -166,8 +167,12 @@ export async function handleApi(
     return wantsMarkdown(request) ? { ...a, markdown: planMarkdown(outcome, origin) } : a;
   }
 
-  const refuse = (status: number, kind: ErrorKind, detail: string, length: number): ApiAnswer => {
-    const diag = { input_shape: { type: 'body', length } };
+  // A body that could not be read: its length and its first 2,000 characters, to reproduce it.
+  const refuse = (status: number, kind: ErrorKind, detail: string, body: string): ApiAnswer => {
+    const diag = {
+      input_shape: { type: 'body', length: body.length },
+      input_sample: rawSample(body),
+    };
     record({
       kind: 'api',
       op: route.op,
@@ -179,18 +184,13 @@ export async function handleApi(
   };
   const text = await request.text();
   if (text.length > maxBody) {
-    return refuse(413, 'too_large', `The request body is over ${maxBody / 1024} KB.`, text.length);
+    return refuse(413, 'too_large', `The request body is over ${maxBody / 1024} KB.`, text);
   }
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return refuse(
-      400,
-      'bad_json',
-      'The request body must be a JSON plan, or {"plan": ...}.',
-      text.length,
-    );
+    return refuse(400, 'bad_json', 'The request body must be a JSON plan, or {"plan": ...}.', text);
   }
   // A bare plan, or the tool's arguments ({plan, minClearance}).
   const args: Json = isObject(body) && 'plan' in body && !('rooms' in body) ? body : { plan: body };

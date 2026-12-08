@@ -180,6 +180,7 @@ export function RoomsList({
                           min={-1000}
                           max={1000}
                           label={`${name}: distance from the left of the floor`}
+                          field="room-x"
                           unitSystem={unitSystem}
                         />
                       </div>
@@ -198,6 +199,7 @@ export function RoomsList({
                           min={-1000}
                           max={1000}
                           label={`${name}: distance from the top of the floor`}
+                          field="room-y"
                           unitSystem={unitSystem}
                         />
                       </div>
