@@ -92,7 +92,12 @@ jobs:
         run: |
           for i in 1 2 3; do
             timeout 300 pnpm exec playwright install --with-deps ${{ matrix.browser }} && exit 0
-            echo "::warning::playwright install failed (attempt $i), retrying"; sleep 20
+            echo "::warning::playwright install failed (attempt $i), retrying"
+            # The cap stops pnpm, not the root apt-get under it, which keeps the dpkg lock and fails
+            # every retry at once: stop it and repair dpkg before trying again.
+            sudo pkill -9 -x apt-get || true; sudo pkill -9 -x dpkg || true
+            sudo dpkg --configure -a || true
+            sleep 20
           done
           exit 1
 
@@ -101,7 +106,12 @@ jobs:
         run: |
           for i in 1 2 3; do
             timeout 300 pnpm exec playwright install-deps ${{ matrix.browser }} && exit 0
-            echo "::warning::playwright install-deps failed (attempt $i), retrying"; sleep 20
+            echo "::warning::playwright install-deps failed (attempt $i), retrying"
+            # The cap stops pnpm, not the root apt-get under it, which keeps the dpkg lock and fails
+            # every retry at once: stop it and repair dpkg before trying again.
+            sudo pkill -9 -x apt-get || true; sudo pkill -9 -x dpkg || true
+            sudo dpkg --configure -a || true
+            sleep 20
           done
           exit 1
 
