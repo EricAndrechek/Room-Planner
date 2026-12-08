@@ -679,10 +679,11 @@ export function createPlanStore(storage: StorageLike): PlanStore {
     if (!hasNew) return migrate(now);
 
     const plansRaw = safeGet(storage, KEYS.plans);
-    if (plansRaw !== null && splitJsonArray(plansRaw) === null) {
+    const list = entries(plansRaw);
+    // Nothing came out of it: was it a list at all? (Only looked at again when it is empty.)
+    if (plansRaw !== null && list.length === 0 && splitJsonArray(plansRaw) === null) {
       problem(() => ({ ...storedProblem('plans', plansRaw), problem: 'not_a_list' }));
     }
-    const list = entries(plansRaw);
     const projects: Project[] = [];
     const locked: LockedProject[] = [];
     const seen = new Set<string>();

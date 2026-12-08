@@ -268,6 +268,15 @@ describe('storage that could not be read or written', () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
+  it('a plans key that is not a list is reported as such', () => {
+    const s = createMemoryStorage({ [KEYS.ui]: '{}', [KEYS.plans]: '{"oops":true}' });
+    const store = createPlanStore(s);
+    store.load(NOW);
+    expect(store.loadProblems()).toEqual([
+      expect.objectContaining({ where: 'plans', problem: 'not_a_list', sample: '{"oops":true}' }),
+    ]);
+  });
+
   it('at most 5 per start-up, each sample cut to 2,000 characters', () => {
     const big = (i: number) => `{"id":"p${i}","plan":{"version":9,"name":"${'n'.repeat(5000)}"}}`;
     const s = createMemoryStorage({
