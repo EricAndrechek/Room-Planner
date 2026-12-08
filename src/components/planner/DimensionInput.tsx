@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { track } from '../../lib/analytics';
+import { sizeEntryProps, type SizeReason } from '../../lib/diagnostics';
 import {
   feetToDisplay,
   feetToInputValue,
   formatHint,
-  inputShape,
   normalizeLength,
   otherReading,
   parseLength,
@@ -52,10 +52,11 @@ interface DimensionInputProps {
   /** Field name prefixed to those messages ("Width: …"), for when they are not under the field. */
   messageLabel?: string;
   /**
-   * A stable name for the field (`data-ph`): analytics name the element by it, and the planner
-   * finds the room's size field by it (never the user's own labels).
+   * A stable name for the field (`room-width`, `item-depth`, `door-width`...), never the user's
+   * own labels. Analytics say which field a size was typed in by it (and it is the element's
+   * `data-ph`), and the planner finds the room's size field by it.
    */
-  dataPh?: string;
+  field: string;
 }
 
 /** A large size as people say it: "117 ft" (imperial) or "45 m" (metric). */
@@ -71,7 +72,7 @@ const quoted = (draft: string) => {
 };
 
 /** Why a typed size was not used as typed (analytics `reason`). */
-type Reason = 'min' | 'max' | 'invalid' | 'pair';
+type Reason = SizeReason;
 
 /**
  * Text input for lengths. Shows the value in the active unit system and accepts free-form input
@@ -96,7 +97,7 @@ export function DimensionInput({
   allowAbove,
   messageSlot,
   messageLabel,
-  dataPh,
+  field,
 }: DimensionInputProps) {
   // While focused the user edits a draft; otherwise the value is displayed.
   const [draft, setDraft] = useState<string | null>(null);
@@ -117,6 +118,8 @@ export function DimensionInput({
     alt: Reading | null;
     why: 'large' | 'range';
     keep: { feet: number; note: string } | null;
+    /** What was typed (analytics). */
+    text: string;
   } | null>(null);
   const firstChoice = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -124,6 +127,11 @@ export function DimensionInput({
   }, [pending]);
   const kind = confirmAbove !== undefined ? 'room' : 'piece';
   const show = (feet: number) => feetToDisplay(feet, unitSystem);
+  // Analytics for an entry that was not used as typed: which field (its stable name, never the
+  // label, which holds the user's own item name), the text typed, the size it was read as and the
+  // limit it hit (lib/diagnostics.ts). Enough to tell a limit that is too tight from a typo.
+  const entry = (text: string, reason?: Reason, feet?: number) =>
+    sizeEntryProps({ field, text, unitSystem, reason, feet, min, max: Math.max(min, max) });
 
   const choose = (
     choice: 'reinterpret' | 'keep' | 'cancel',
@@ -136,27 +144,35 @@ export function DimensionInput({
       setNote(pending.keep.note);
     }
     setPending(null);
-    track('dimension_confirm', { choice });
+    track('dimension_confirm', {
+      choice,
+      why: pending.why,
+      ...entry(pending.text, undefined, pending.feet),
+      ...(pending.alt ? { suggested_ft: roundNum(pending.alt.feet, 4) } : {}),
+    });
     // Keyboard users go back to the field; a tap does not pop the phone keyboard up again.
     if (!e || e.detail === 0) inputRef.current?.focus();
   };
 
-  // No field name in analytics: furniture fields are labelled with the user's own item names. The
-  // input's shape (digits as 9) says which forms are typed, never what was typed.
-  const reject = (message: string, reason: Reason, text: string) => {
+  const reject = (message: string, reason: Reason, text: string, feet?: number) => {
     setError(message);
-    track('dimension_rejected', {
-      reason,
-      units: unitSystem,
-      shape: inputShape(text),
-      outcome: 'rejected',
-    });
+    track('dimension_rejected', { ...entry(text, reason, feet), outcome: 'rejected' });
   };
-  /** Used, but not as typed: clamped to the limit, or allowed past it; the note says so. */
-  const adjust = (feet: number, message: string, reason: Reason, outcome: string, text: string) => {
+  /**
+   * Used, but not as typed: clamped to the limit, or allowed past it; the note says so. `typed` is
+   * the size as it was read, `feet` the one used.
+   */
+  const adjust = (
+    feet: number,
+    message: string,
+    reason: Reason,
+    outcome: string,
+    text: string,
+    typed: number,
+  ) => {
     onChange(feet);
     setNote(message);
-    track('dimension_adjusted', { reason, units: unitSystem, shape: inputShape(text), outcome });
+    track('dimension_adjusted', { ...entry(text, reason, typed), outcome });
   };
 
   const commitValue = () => {
@@ -201,22 +217,28 @@ export function DimensionInput({
       const alt = otherReading(text, unitSystem, { min, max: confirmAbove ?? hi }, kind);
       if (alt) {
         setError('');
-        setPending({ feet, alt, why: 'range', keep: canKeep });
+        setPending({ feet, alt, why: 'range', keep: canKeep, text });
         track('dimension_rejected', {
-          reason,
-          units: unitSystem,
-          shape: inputShape(text),
+          ...entry(text, reason, feet),
           outcome: 'suggested',
+          suggested_ft: roundNum(alt.feet, 4),
         });
         return;
       }
       if (canKeep) {
-        adjust(feet, canKeep.note, reason, 'allowed', text);
+        adjust(feet, canKeep.note, reason, 'allowed', text, feet);
         return;
       }
       if (clamp && (high || clamp.min)) {
         const to = high ? hi : min;
-        adjust(to, `Set to ${show(to)}: ${high ? clamp.max : clamp.min}`, reason, 'clamped', text);
+        adjust(
+          to,
+          `Set to ${show(to)}: ${high ? clamp.max : clamp.min}`,
+          reason,
+          'clamped',
+          text,
+          feet,
+        );
         return;
       }
       reject(
@@ -225,6 +247,7 @@ export function DimensionInput({
           : `Max ${show(hi)} (that's ${bigSize(feet, unitSystem)})`,
         reason,
         text,
+        feet,
       );
       return;
     }
@@ -232,7 +255,7 @@ export function DimensionInput({
     setNote('');
     if (confirmAbove !== undefined && feet > confirmAbove + 1e-9) {
       const alt = otherReading(text, unitSystem, { min, max: confirmAbove }, 'room');
-      setPending({ feet, alt, why: 'large', keep: { feet, note: '' } });
+      setPending({ feet, alt, why: 'large', keep: { feet, note: '' }, text });
       return;
     }
     onChange(feet);
@@ -323,7 +346,7 @@ export function DimensionInput({
         <input
           ref={inputRef}
           id={id}
-          data-ph={dataPh}
+          data-ph={field}
           type="text"
           inputMode="text"
           value={shown}

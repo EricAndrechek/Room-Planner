@@ -10,6 +10,7 @@ import {
 } from '@modelcontextprotocol/server';
 import registry from '../server.json';
 import { CHECK_LAYOUT, CREATE_PLAN, INSTRUCTIONS, READ_PLAN } from './descriptions';
+import { errorProps, rawSample } from '../src/core/sample';
 import type { Activity } from './analytics';
 import { checkPlan, createPlan, planSchema, readPlan, type ToolOutcome } from './tools';
 import { VIEWER_MIME_TYPE, VIEWER_URI, viewerHtml } from './viewer';
@@ -126,7 +127,14 @@ export function createServer(origin: string, record: (a: Activity) => void = () 
         });
         return toResult(outcome);
       } catch (error) {
-        record({ kind: 'tool_failed', tool: name, durationMs: Date.now() - start });
+        // The tool itself broke: what it was given and what it threw, to reproduce it.
+        record({
+          kind: 'tool_failed',
+          tool: name,
+          durationMs: Date.now() - start,
+          error: errorProps(error),
+          inputSample: rawSample(args),
+        });
         throw error;
       }
     };

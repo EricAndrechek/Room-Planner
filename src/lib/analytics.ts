@@ -1,8 +1,13 @@
 /**
  * Typed facade over the PostHog web snippet (src/components/PostHog.astro), which stubs
  * `window.posthog` and queues calls until the SDK loads. When analytics is off (tests,
- * localhost, blocked) these are harmless no-ops. Keep payloads free of user content
- * (furniture names, project names): counts and enums only.
+ * localhost, blocked) these are harmless no-ops.
+ *
+ * Something that worked reports counts and enums only: no plan content, no furniture or plan
+ * names. Something that did not work also reports what failed, so it can be reproduced and fixed
+ * (lib/diagnostics.ts): the text of a size entry that was rejected or adjusted, and a capped sample
+ * of a link, pasted file, stored plan or export that failed. The privacy page says exactly this
+ * (src/pages/privacy.astro): change them together.
  */
 
 export type AnalyticsEvent =
@@ -19,6 +24,7 @@ export type AnalyticsEvent =
   | 'window_removed'
   | 'share_link_created'
   | 'share_link_opened'
+  | 'share_link_failed'
   | 'handoff_copy'
   | 'handoff_share'
   | 'handoff_email'
@@ -28,6 +34,8 @@ export type AnalyticsEvent =
   | 'export_pdf'
   | 'export_print'
   | 'import_json'
+  | 'import_failed'
+  | 'export_failed'
   | 'units_changed'
   | 'mode_changed'
   | 'room_size_opened'
@@ -59,6 +67,8 @@ export type AnalyticsEvent =
   | 'pwa_installed'
   | 'app_update_applied'
   | 'storage_persist_result'
+  | 'storage_load_failed'
+  | 'storage_write_failed'
   | 'webmcp_available'
   | 'webmcp_tool_called'
   | 'translation_detected'

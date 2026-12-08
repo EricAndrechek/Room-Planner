@@ -2,10 +2,12 @@
  * Start-up state resolution: storage (migrated on the first boot) -> persisted state -> shared
  * link (if the URL carries one). Kept free of React so it can be unit tested.
  */
-import { loadPlan } from '../core/load';
+import { loadPlan, type LoadIssue } from '../core/load';
 import { readSharePayload, stripShareLink, type LinkSource } from '../core/share/link';
 import { detectVersion } from '../core/version';
 import type { Plan, Project, SaveStatus } from '../types';
+import type { AnalyticsProps } from './analytics';
+import { linkSample, readFailureProps } from './diagnostics';
 import { newerPlanVersion } from './planVersion';
 import { editablePlan, withDoc } from './plans';
 import { SHARED_PROJECT_NAME, createProject, findDuplicateProject, findProject } from './projects';
@@ -41,6 +43,11 @@ export interface BootResult {
   state: BootState;
   shared: SharedBootInfo | null;
   linkProblem?: LinkProblem;
+  /**
+   * The URL carried a link that was not opened: why, and a capped sample of the link, for
+   * analytics (`share_link_failed`, lib/diagnostics.ts). Only set when a link failed.
+   */
+  linkFailure?: AnalyticsProps;
 }
 
 /** Load (and on the first boot, migrate) everything from storage. */
@@ -122,12 +129,13 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
  * A document from a link or the JSON box, read for the editor: `ok` with the plan, or why not.
  * Before the plan format a document was only accepted with a room size and a list of pieces.
  */
-export function readSharedPlan(
-  data: unknown,
-):
+export function readSharedPlan(data: unknown):
   | { ok: true; plan: Plan; name: string; named: boolean }
   | { ok: false; problem: 'newer'; version: number }
-  | { ok: false; problem: 'unsupported' | 'invalid' } {
+  /** `why`: what this build's editor cannot show. */
+  | { ok: false; problem: 'unsupported'; why: string[] }
+  /** `issues`: the fields that failed, when the document got as far as being read. */
+  | { ok: false; problem: 'invalid'; issues?: LoadIssue[] } {
   const newer = newerPlanVersion(data);
   if (newer !== null) return { ok: false, problem: 'newer', version: newer };
   const v = detectVersion(data);
@@ -138,10 +146,10 @@ export function readSharedPlan(
   if (!r.ok) {
     return r.reason === 'newer'
       ? { ok: false, problem: 'newer', version: r.version }
-      : { ok: false, problem: 'invalid' };
+      : { ok: false, problem: 'invalid', issues: r.issues };
   }
   const e = editablePlan(r.plan);
-  if (!e.ok) return { ok: false, problem: 'unsupported' };
+  if (!e.ok) return { ok: false, problem: 'unsupported', why: e.why };
   const named = hasName(data);
   return { ok: true, plan: e.plan, name: named ? e.plan.name : SHARED_PROJECT_NAME, named };
 }
@@ -159,11 +167,36 @@ export const boot = async (
   const state = bootFromStorage(store, now);
   const fromStorage = storageProblem(state);
   const payload = await readSharePayload(href);
-  if (payload.status === 'none' || payload.status === 'unsupported') {
-    return { state, shared: null, linkProblem: fromStorage };
+  if (payload.status === 'none') return { state, shared: null, linkProblem: fromStorage };
+  // What a failed link reports: the stage it failed at, why, and the link itself (capped).
+  const source =
+    'source' in payload && payload.source
+      ? payload.source
+      : 'legacy' in payload && payload.legacy
+        ? 'legacy'
+        : 'share';
+  const failure = (stage: 'decode' | 'read', why: AnalyticsProps): AnalyticsProps => ({
+    stage,
+    source,
+    ...why,
+    ...linkSample(href),
+  });
+  if (payload.status === 'unsupported') {
+    // `#s=` in a browser without DecompressionStream: the link is not opened.
+    return {
+      state,
+      shared: null,
+      linkProblem: fromStorage,
+      linkFailure: failure('decode', { problem: 'no_decompression' }),
+    };
   }
   if (payload.status === 'damaged') {
-    return { state, shared: null, linkProblem: { kind: 'damaged' } };
+    return {
+      state,
+      shared: null,
+      linkProblem: { kind: 'damaged' },
+      linkFailure: failure('decode', { problem: 'damaged' }),
+    };
   }
   const read = readSharedPlan(payload.data);
   if (!read.ok) {
@@ -173,7 +206,12 @@ export const boot = async (
         : read.problem === 'unsupported'
           ? { kind: 'unsupported', where: 'link' }
           : { kind: 'damaged' };
-    return { state, shared: null, linkProblem };
+    return {
+      state,
+      shared: null,
+      linkProblem,
+      linkFailure: failure('read', readFailureProps(read, payload.data)),
+    };
   }
   const applied = applySharedLink(state, read, store, now);
   return {

@@ -150,6 +150,7 @@ export function PieceShapeFields({ item, unitSystem, onChange }: PieceShapeField
               min={MIN_CUT}
               max={item.width - MIN_CUT}
               label={`Cut width of ${item.label}`}
+              field="item-cut-width"
               id={`${uid}-cut-width`}
               unitSystem={unitSystem}
             />
@@ -165,6 +166,7 @@ export function PieceShapeFields({ item, unitSystem, onChange }: PieceShapeField
               min={MIN_CUT}
               max={item.depth - MIN_CUT}
               label={`Cut depth of ${item.label}`}
+              field="item-cut-depth"
               id={`${uid}-cut-depth`}
               unitSystem={unitSystem}
             />

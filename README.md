@@ -49,8 +49,8 @@ A powerful, intuitive tool for planning room layouts with furniture, doors, and 
 
 ### 🔒 Privacy
 
-- **Your Plans Stay Local** - Floor plans live in your browser; share links keep the layout in the URL fragment, which never reaches a server
-- **Anonymous Analytics** - Optional, cookieless usage and error stats with no plan content; opt out any time on the Help page
+- **Your Plans Stay Local** - Floor plans are saved in your browser, not on a server; share links keep the layout in the URL fragment, which a browser does not send to the server
+- **Analytics You Can Turn Off** - Cookieless usage stats, error reports and session replays, plus a capped sample of anything that fails (a rejected size, a link or file that will not open) so it can be fixed; no accounts or profiles; opt out any time on the Help page ([privacy policy](https://room-planner.andrechek.com/privacy/))
 
 ### 🤖 For AI Assistants
 
@@ -228,9 +228,17 @@ share links keep working because browsers carry the fragment across redirects. D
 
 ### Analytics
 
-Anonymous, cookieless analytics and error tracking come from PostHog's web snippet
+Cookieless analytics, error tracking and session replays come from PostHog's web snippet
 (`src/components/PostHog.astro`), sent straight to PostHog US cloud
-(`us.i.posthog.com`); ad blockers may block it, which is accepted. There is no build-time configuration: the project token is a public
+(`us.i.posthog.com`); ad blockers may block it, which is accepted. Replays show what is typed
+into the planner's fields (sizes and names); password, email and phone inputs stay masked, and
+anything else that takes contact details must carry the `ph-no-capture` class
+(`src/lib/posthogSnippet.test.ts` enforces it). Events for things that work carry counts and
+enums only. Things that fail also report what failed (`src/lib/diagnostics.ts`): the text of a
+size entry that was rejected or adjusted (`dimension_rejected`, `dimension_adjusted`), and a
+capped sample of a link, pasted file, stored plan or export that failed (`share_link_failed`,
+`import_failed`, `storage_load_failed`, `export_failed`). `/privacy/` says exactly this: change
+them together. There is no build-time configuration: the project token is a public
 client token, and the `environment` property (`production` / `preview` / `development`) is
 derived from the hostname at runtime. Analytics is off under automation (`navigator.webdriver`)
 and on `localhost`. To debug it, run `localStorage['rp:analytics-debug']='1'` in the browser
@@ -238,7 +246,9 @@ console and reload (works on localhost too; enables `debug` logging).
 
 The MCP server reports its own usage from the Worker (`worker/analytics.ts`): which tool, whether it
 worked, counts (rooms, pieces, issues), the unit, the client app's name, and the request's IP (for
-approximate location, as on the website); never plan content or names, and no person profiles.
+approximate location, as on the website); no person profiles. A call that works sends no plan
+content or names; a call that fails also sends what failed (`error_values`, and `input_sample`:
+the input cut to 2,000 characters), so the server can be fixed.
 Events go out after the response (`waitUntil`), so PostHog can never slow or break a call.
 
 Deployment and the domain cutover are documented in [docs/DEPLOY.md](docs/DEPLOY.md).

@@ -419,13 +419,22 @@ test.describe('typed sizes (production rejections: 72 in the first days)', () =>
       `One size per field: type 5' here and the other size in its own field`,
     );
     expect(await deskWidth(page)).toBe(before);
-    // Analytics: the form typed (digits as 9), never the numbers.
+    // Analytics: which field (its stable name, never the piece's label), what was typed and the
+    // form it had (digits as 9), so a size that is not read can be reproduced.
     const got = await page.evaluate(
       () => (window as unknown as { __events: [string, Record<string, unknown>][] }).__events,
     );
     expect(got.filter(([e]) => e === 'dimension_rejected').map(([, p]) => p)).toEqual([
-      { reason: 'pair', units: 'ft-in', shape: `9' x 9'`, outcome: 'rejected' },
+      {
+        field: 'item-width',
+        reason: 'pair',
+        units: 'ft-in',
+        shape: `9' x 9'`,
+        text: `5' x 3'`,
+        outcome: 'rejected',
+      },
     ]);
+    expect(JSON.stringify(got)).not.toContain('Desk');
   });
 
   test('unreadable input says how to type it, with the numbers typed', async ({ page }) => {

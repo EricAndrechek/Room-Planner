@@ -35,7 +35,7 @@ const sections = [
   { id: 'projects', label: 'Saving & floor plans' },
   { id: 'sharing', label: 'Share links' },
   { id: 'export-import', label: 'Export & import' },
-  { id: 'privacy', label: 'Your data stays in your browser' },
+  { id: 'privacy', label: 'Your plans stay in your browser' },
   { id: 'install', label: 'Install & offline' },
   { id: 'shortcuts', label: 'Keyboard shortcuts' },
 ];
@@ -457,20 +457,27 @@ const sections = [
     </section>
 
     <section id="privacy">
-      <h2>Your data stays in your browser</h2>
+      <h2>Your plans stay in your browser</h2>
       <p>
         There's no account and no server-side storage: your floor plans live in your browser's local
         storage on this device. Clearing site data removes them, and they don't sync between devices
         — use share links or JSON export to move a plan or keep a backup.
       </p>
 
-      <h3>Anonymous analytics</h3>
+      <h3>Analytics</h3>
       <p>
-        The planner never uploads your layouts. To improve {SITE_NAME} we collect anonymous usage
-        analytics (which features are used, never your layouts or names), error reports and session
-        replays (text inputs are masked) using PostHog. It is sent directly to PostHog (US cloud);
-        content blockers may block it, which is fine. There are no accounts or personal profiles,
-        and your browser's Do Not Track setting is respected.
+        To improve {SITE_NAME} we collect usage analytics using PostHog: which features are used,
+        error reports, and session replays, which show the planner as you use it, including the plan
+        on screen and the sizes and names you type (a password, email or phone field would be
+        masked; the planner has none). When something fails, such as a size that is rejected, a link
+        or file that will not open, or an export, a sample of what failed is recorded so we can fix
+        it. It is sent directly to PostHog (US cloud); content blockers may block it, which is fine.
+        There are no accounts or personal profiles, and your browser's Do Not Track setting is
+        respected. The{' '}
+        <a href={withBase('privacy/')} class="text-indigo-700 underline hover:text-indigo-900">
+          privacy policy
+        </a>{' '}
+        has the details.
       </p>
       <label class="flex items-center gap-2 text-sm">
         <input type="checkbox" id="analytics-off" class="size-4 accent-indigo-600" />

@@ -83,7 +83,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
         messageSlot={messages}
         messageLabel={label}
         label={`Room ${label.toLowerCase()}`}
-        dataPh={`room-${key === 'width' ? 'width' : 'length'}`}
+        field={`room-${key === 'width' ? 'width' : 'length'}`}
         unitSystem={unitSystem}
       />
     </div>
@@ -165,6 +165,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
                 messageSlot={messages}
                 messageLabel="Cut width"
                 label="Cut-out width"
+                field="room-cut-width"
                 unitSystem={unitSystem}
               />
             </div>
@@ -182,6 +183,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
                 messageSlot={messages}
                 messageLabel="Cut length"
                 label="Cut-out length"
+                field="room-cut-length"
                 unitSystem={unitSystem}
               />
             </div>
@@ -230,7 +232,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
                       min={0.25}
                       max={max}
                       label={`Wall ${w + 1} length`}
-                      dataPh="room-wall-length"
+                      field="room-wall-length"
                       unitSystem={unitSystem}
                     />
                   </div>

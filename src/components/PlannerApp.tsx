@@ -8,6 +8,8 @@ import {
   type LinkProblem,
 } from '../lib/boot';
 import { hasShareLink } from '../core/share/link';
+import { errorProps, linkSample } from '../lib/diagnostics';
+import { reportLoadProblems, reportWriteFailures } from '../lib/persist';
 import { createPlanStore, getBrowserStorage } from '../lib/storage';
 import { activateWaitingWorker } from '../lib/swStart';
 import { startTranslationSupport } from '../lib/translation';
@@ -18,6 +20,7 @@ import { Planner } from './planner/Planner';
 if (typeof window !== 'undefined') startTranslationSupport();
 
 const store = typeof window === 'undefined' ? null : createPlanStore(getBrowserStorage());
+if (store) reportWriteFailures(store);
 
 /**
  * Started as the module loads: a build that installed last time takes over before the planner
@@ -58,6 +61,8 @@ function PlannerBoot() {
       .then((r) => {
         if (cancelled) return;
         if (r.linkProblem) setLinkProblem(r.linkProblem);
+        // A link that was not opened: why, with a capped sample of it, so it can be reproduced.
+        if (r.linkFailure) track('share_link_failed', r.linkFailure);
         if (r.shared) {
           window.history.replaceState(window.history.state, '', r.shared.cleanUrl);
           track('share_link_opened', { legacy: r.shared.legacy, source: r.shared.source });
@@ -67,6 +72,12 @@ function PlannerBoot() {
       })
       .catch((err: unknown) => {
         captureError(err, { source: 'boot' });
+        track('share_link_failed', {
+          stage: 'boot',
+          problem: 'error',
+          ...errorProps(err),
+          ...linkSample(window.location.href),
+        });
         if (!cancelled) setResult({ state: bootFromStorage(store), shared: null });
       });
     return () => {
@@ -75,7 +86,10 @@ function PlannerBoot() {
   }, [result]);
 
   useEffect(() => {
-    if (result) document.documentElement.dataset.plannerReady = 'true';
+    if (!result) return;
+    document.documentElement.dataset.plannerReady = 'true';
+    // Stored plans that could not be read at start-up, each reported once.
+    if (store) reportLoadProblems(store);
   }, [result]);
 
   if (!result || !store) return null;

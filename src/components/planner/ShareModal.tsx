@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Mail, MonitorSmartphone, Share, Upload } from 'lucide-react';
-import { captureError, track } from '../../lib/analytics';
+import { captureError, track, type AnalyticsProps } from '../../lib/analytics';
 import { copyText } from '../../lib/browser';
 import { readSharedPlan } from '../../lib/boot';
+import {
+  errorProps,
+  exportFailureProps,
+  readFailureProps,
+  pastedSample,
+} from '../../lib/diagnostics';
 import { NEWER_PLAN_MESSAGE, UNSUPPORTED_PLAN_MESSAGE } from '../../lib/planVersion';
 import { unitFor } from '../../lib/plans';
 import { makeQr, qrPath, type QrMatrix } from '../../lib/qr';
@@ -86,7 +92,11 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
           track('share_link_created', { compressed: url.includes('#s=') });
         }
       })
-      .catch((err: unknown) => captureError(err, { source: 'share_link' }));
+      .catch((err: unknown) => {
+        captureError(err, { source: 'share_link' });
+        // The plan that could not be put in a link (capped), to reproduce it.
+        track('export_failed', exportFailureProps('link', err, plan));
+      });
     return () => {
       cancelled = true;
     };
@@ -110,7 +120,10 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
           track('handoff_qr_shown');
         }
       })
-      .catch((err: unknown) => captureError(err, { source: 'share_qr' }));
+      .catch((err: unknown) => {
+        captureError(err, { source: 'share_qr' });
+        track('export_failed', { ...exportFailureProps('qr', err), link_length: url.length });
+      });
     return () => {
       cancelled = true;
     };
@@ -148,24 +161,44 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
       else track('handoff_copy');
     } catch (err) {
       console.error('Failed to copy:', err);
+      track('export_failed', exportFailureProps(type === 'json' ? 'copy_json' : 'copy_link', err));
       alert('Failed to copy to clipboard');
     }
   };
 
   const handleImport = () => {
+    // A paste that is not loaded: why, with a capped sample of it, so it can be reproduced.
+    const failed = (why: AnalyticsProps, message: string) => {
+      track('import_failed', { kind: 'layout', ...why, ...pastedSample(importText) });
+      setImportError(message);
+    };
+    const invalid = 'Invalid JSON format. Please check your input.';
+    let data: unknown;
     try {
-      const read = readSharedPlan(JSON.parse(importText) as unknown);
-      if (!read.ok && read.problem !== 'invalid') {
-        setImportError(read.problem === 'newer' ? NEWER_PLAN_MESSAGE : UNSUPPORTED_PLAN_MESSAGE);
+      data = JSON.parse(importText) as unknown;
+    } catch (err) {
+      failed({ problem: 'not_json', ...errorProps(err) }, invalid);
+      return;
+    }
+    try {
+      const read = readSharedPlan(data);
+      if (!read.ok) {
+        failed(
+          readFailureProps(read, data),
+          read.problem === 'newer'
+            ? NEWER_PLAN_MESSAGE
+            : read.problem === 'unsupported'
+              ? UNSUPPORTED_PLAN_MESSAGE
+              : invalid,
+        );
         return;
       }
-      if (!read.ok) throw new Error('Invalid Config');
       onImport(read);
       setImportText('');
       setImportError(null);
       onClose();
-    } catch {
-      setImportError('Invalid JSON format. Please check your input.');
+    } catch (err) {
+      failed({ problem: 'error', ...errorProps(err) }, invalid);
     }
   };
 
@@ -291,7 +324,7 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
             placeholder="Paste your JSON config here..."
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
-            className="w-full h-24 bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 rounded-lg p-2 text-xs font-mono mb-2 outline-hidden"
+            className="ph-no-capture w-full h-24 bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 rounded-lg p-2 text-xs font-mono mb-2 outline-hidden"
           />
           {importError && <p className="text-xs text-red-500 mb-2">{importError}</p>}
           <button

@@ -1,8 +1,9 @@
 /**
  * Share links.
  *
- * New links carry the layout in the URL *fragment*, so it is never sent to a
- * server and doesn't end up in access logs:
+ * New links carry the layout in the URL *fragment*, which a browser does not send with the
+ * request, so it doesn't end up in access logs (a link that fails to open is sampled for
+ * analytics: lib/diagnostics.ts):
  *
  *   https://site/#s=<base64url(deflate-raw(utf8(JSON)))>   (CompressionStream)
  *   https://site/#j=<base64url(utf8(JSON))>                (fallback when the

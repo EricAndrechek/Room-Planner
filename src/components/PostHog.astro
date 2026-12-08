@@ -55,7 +55,15 @@ const appVersion = sha ? `${pkg.version}+${sha.trim().slice(0, 7)}` : pkg.versio
       before_send: dropNoise,
       respect_dnt: true,
       opt_out_capturing_by_default: ls('rp:analytics-optout') === '1',
-      session_recording: { maskAllInputs: true },
+      // Replays show what is typed into the planner's fields (sizes; room, piece and plan names),
+      // so a size that was misread or a name that broke something can be seen and fixed. A field
+      // that takes contact details stays masked: any password, email or phone input by its type,
+      // and anything else by the `ph-no-capture` class (src/lib/posthogSnippet.test.ts checks
+      // both). The privacy page says exactly this (src/pages/privacy.astro).
+      session_recording: {
+        maskAllInputs: false,
+        maskInputOptions: { password: true, email: true, tel: true },
+      },
       debug,
       loaded: (ph) =>
         ph.register({

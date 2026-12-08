@@ -22,6 +22,7 @@
  */
 import { PLAN_VERSION } from '../src/core/schema';
 import type { LoadIssue } from '../src/core/load';
+import { jsonSample, valueAt } from '../src/core/sample';
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json =>
@@ -179,7 +180,9 @@ export function lenientUrl(args: Json): { url: unknown; accepted: Accepted[] } {
   return { url, accepted };
 }
 
-// --- Diagnostics (analytics only: paths, codes and counts, never values) -----------------------
+// --- Diagnostics (analytics only, for a failed call) ---------------------------------------------
+// The input's shape (keys, types, counts) and its failing paths and codes; `issueDiag` also gives
+// the value received at each failing path. tools.ts adds a capped sample of the input itself.
 
 /** The type of a value as JSON names it. */
 const typeOf = (v: unknown): string =>
@@ -248,17 +251,30 @@ export function urlShape(args: Json, siteHost: string): Json {
   return shape;
 }
 
-/** At most this many failing paths and codes per event. */
+/** At most this many failing paths (and received values) per event. */
 const MAX_PATHS = 5;
 
-/** The failing fields of an invalid plan, as paths (`plan.rooms.0.outline`) and issue codes. */
-export function issueDiag(issues: LoadIssue[]): { error_paths: string[]; error_codes: string[] } {
+/**
+ * The failing fields of an invalid plan, as paths (`plan.rooms.0.outline`) and issue codes. With
+ * the document that was read (`doc`), also the value received at each of those paths, as JSON cut
+ * to 120 characters (`error_values`, in the order of `error_paths`).
+ */
+export function issueDiag(
+  issues: LoadIssue[],
+  doc?: unknown,
+): { error_paths: string[]; error_codes: string[]; error_values?: string[] } {
+  const byPath = new Map<string, LoadIssue>();
+  for (const issue of issues) {
+    const path = ['plan', ...issue.path].join('.').slice(0, 80);
+    if (!byPath.has(path)) byPath.set(path, issue);
+  }
+  const first = [...byPath].slice(0, MAX_PATHS);
   return {
-    error_paths: [...new Set(issues.map((i) => ['plan', ...i.path].join('.').slice(0, 80)))].slice(
-      0,
-      MAX_PATHS,
-    ),
+    error_paths: first.map(([path]) => path),
     error_codes: [...new Set(issues.map((i) => i.code ?? 'integrity'))].sort(),
+    ...(doc === undefined
+      ? {}
+      : { error_values: first.map(([, issue]) => jsonSample(valueAt(doc, issue.path))) }),
   };
 }
 

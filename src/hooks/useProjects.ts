@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { track } from '../lib/analytics';
+import { track, type AnalyticsProps } from '../lib/analytics';
+import { errorProps, pastedSample } from '../lib/diagnostics';
 import { requestPersistentStorageOnce } from '../lib/persist';
+import { NewerPlanError } from '../lib/planVersion';
 import { withDoc } from '../lib/plans';
 import {
   createProject,
@@ -202,7 +204,25 @@ export function useProjects({
   /** Import an exported projects file; returns how many plans were added. Throws on bad input. */
   const importFile = useCallback(
     (text: string): number => {
-      const imported = parseProjectsImport(text, projectsRef.current.length);
+      // A file that is not imported: why, with a capped sample of it, so it can be reproduced.
+      const failed = (why: AnalyticsProps) =>
+        track('import_failed', { kind: 'projects', ...why, ...pastedSample(text) });
+      let imported: Project[];
+      try {
+        imported = parseProjectsImport(text, projectsRef.current.length);
+      } catch (err) {
+        failed({
+          problem:
+            err instanceof NewerPlanError
+              ? 'newer'
+              : err instanceof SyntaxError
+                ? 'not_json'
+                : 'invalid',
+          ...errorProps(err),
+        });
+        throw err;
+      }
+      if (imported.length === 0) failed({ problem: 'no_plans' });
       commitProjects([...projectsRef.current, ...imported]);
       track('import_json', { kind: 'projects', count: imported.length });
       return imported.length;

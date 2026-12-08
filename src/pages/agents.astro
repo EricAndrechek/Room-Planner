@@ -247,9 +247,10 @@ const code = 'block bg-slate-900 text-slate-100 rounded-lg p-3 text-sm overflow-
       <h2>No setup: plan links</h2>
       <p>
         {SITE_NAME} opens a whole plan from a link: it is saved in your browser, ready to edit. The
-        plan is in the part of the link after <code>#</code>, which never reaches a server. So an
-        assistant without any connector can still hand you a plan. Ask it to “give me a Room Planner
-        link (see {abs('llms.txt')})”. Assistants should show the link as text such as{' '}
+        plan is in the part of the link after <code>#</code>, which a browser does not send to the
+        server when the link is opened. So an assistant without any connector can still hand you a
+        plan. Ask it to “give me a Room Planner link (see {abs('llms.txt')})”. Assistants should
+        show the link as text such as{' '}
         <a href={readable(READABLE_EXAMPLES.bedroom)} class="text-indigo-700 underline">
           Open your bedroom in Room Planner
         </a>
@@ -351,9 +352,13 @@ const code = 'block bg-slate-900 text-slate-100 rounded-lg p-3 text-sm overflow-
       <h2>Privacy</h2>
       <p>{MCP_PRIVACY}</p>
       <p>
-        The planner itself never uploads your floor plans: they stay in your browser. A plan reaches
+        The planner itself saves your floor plans in your browser, not on a server. A plan reaches
         the MCP server only when you ask an AI assistant to use it, and only the plan the assistant
-        sends. Your assistant's own privacy terms cover the chat itself.
+        sends. Your assistant's own privacy terms cover the chat itself; the{' '}
+        <a href={withBase('privacy/')} class="text-indigo-700 underline">
+          privacy policy
+        </a>{' '}
+        has the rest.
       </p>
     </section>
 

@@ -337,7 +337,7 @@ export function FileBrowserModal(props: FileBrowserModalProps) {
               setImportText(e.target.value);
               setImportError('');
             }}
-            className="w-full h-20 bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 rounded-lg p-2 text-xs font-mono mb-2 outline-hidden resize-none"
+            className="ph-no-capture w-full h-20 bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 rounded-lg p-2 text-xs font-mono mb-2 outline-hidden resize-none"
           />
           {importError && <p className="text-xs text-red-500 mb-2">{importError}</p>}
           <button
