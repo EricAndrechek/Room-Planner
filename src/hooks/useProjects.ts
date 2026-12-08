@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { track, type AnalyticsProps } from '../lib/analytics';
-import { errorProps, textSample } from '../lib/diagnostics';
+import { errorProps, pastedSample } from '../lib/diagnostics';
 import { requestPersistentStorageOnce } from '../lib/persist';
 import { NewerPlanError } from '../lib/planVersion';
 import { withDoc } from '../lib/plans';
@@ -206,7 +206,7 @@ export function useProjects({
     (text: string): number => {
       // A file that is not imported: why, with a capped sample of it, so it can be reproduced.
       const failed = (why: AnalyticsProps) =>
-        track('import_failed', { kind: 'projects', ...why, ...textSample(text) });
+        track('import_failed', { kind: 'projects', ...why, ...pastedSample(text) });
       let imported: Project[];
       try {
         imported = parseProjectsImport(text, projectsRef.current.length);

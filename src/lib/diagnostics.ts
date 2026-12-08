@@ -92,6 +92,18 @@ export const linkSample = (href: string): { link_length: number; link_sample: st
   return { link_length: href.length, link_sample: clip(part, MAX_SAMPLE) };
 };
 
+/**
+ * Text someone pasted into an import box that could not be read. An import box takes any paste, so
+ * a wrong clipboard (a password, a message) can land there: the sample is sent only when the text
+ * looks like a plan (JSON) or a link; otherwise only its length, with `sample_withheld`.
+ */
+export const pastedSample = (
+  text: string,
+): { length: number; sample: string } | { length: number; sample_withheld: true } =>
+  /^\s*(?:[{[]|https?:\/\/|[#?](?:s|j|p|plan|config)=)/i.test(text)
+    ? textSample(text)
+    : { length: text.length, sample_withheld: true };
+
 /** Text that was pasted or stored and could not be read: its length and first 2,000 characters. */
 export const textSample = (text: string): { length: number; sample: string } => ({
   length: text.length,

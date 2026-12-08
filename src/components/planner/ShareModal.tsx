@@ -7,7 +7,7 @@ import {
   errorProps,
   exportFailureProps,
   readFailureProps,
-  textSample,
+  pastedSample,
 } from '../../lib/diagnostics';
 import { NEWER_PLAN_MESSAGE, UNSUPPORTED_PLAN_MESSAGE } from '../../lib/planVersion';
 import { unitFor } from '../../lib/plans';
@@ -169,7 +169,7 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
   const handleImport = () => {
     // A paste that is not loaded: why, with a capped sample of it, so it can be reproduced.
     const failed = (why: AnalyticsProps, message: string) => {
-      track('import_failed', { kind: 'layout', ...why, ...textSample(importText) });
+      track('import_failed', { kind: 'layout', ...why, ...pastedSample(importText) });
       setImportError(message);
     };
     const invalid = 'Invalid JSON format. Please check your input.';
@@ -324,7 +324,7 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
             placeholder="Paste your JSON config here..."
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
-            className="w-full h-24 bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 rounded-lg p-2 text-xs font-mono mb-2 outline-hidden"
+            className="ph-no-capture w-full h-24 bg-white border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 rounded-lg p-2 text-xs font-mono mb-2 outline-hidden"
           />
           {importError && <p className="text-xs text-red-500 mb-2">{importError}</p>}
           <button

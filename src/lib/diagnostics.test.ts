@@ -14,6 +14,7 @@ import {
   linkSample,
   readFailureProps,
   sizeEntryProps,
+  pastedSample,
   textSample,
 } from './diagnostics';
 import { REPORTED_KEY, reportLoadProblems, reportWriteFailures } from './persist';
@@ -115,6 +116,15 @@ describe('samples of what failed', () => {
     const long = textSample('x'.repeat(50_000));
     expect(long.length).toBe(50_000);
     expect(long.sample).toHaveLength(MAX_SAMPLE);
+  });
+
+  it('a paste that is not a plan or a link is counted, not sampled', () => {
+    expect(pastedSample(' {"rooms": [}')).toEqual({ length: 13, sample: ' {"rooms": [}' });
+    expect(pastedSample('[1,')).toEqual({ length: 3, sample: '[1,' });
+    expect(pastedSample(`${BASE}#s=abc`)).toHaveProperty('sample', `${BASE}#s=abc`);
+    expect(pastedSample('#p=room:10x12')).toHaveProperty('sample');
+    expect(pastedSample('hunter2 my bank password')).toEqual({ length: 24, sample_withheld: true });
+    expect(pastedSample('')).toEqual({ length: 0, sample_withheld: true });
   });
 
   it('why a document was not opened', () => {
