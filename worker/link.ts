@@ -7,14 +7,33 @@
  * drawing. The server asks it, so a link always opens as the editor would store it.
  */
 import type { Plan } from '../src/core/schema';
-import { buildPlanUrl } from '../src/core/share/plan';
+import { compact } from '../src/core/share/compact';
+import { buildShareUrl } from '../src/core/share/link';
+import { planLinkFacts, type PlanLinkFacts } from '../src/core/share/linkId';
 import { editablePlan } from '../src/lib/plans';
 
-/** The edit link for a plan (in feet) on `origin`. */
-export async function planLink(plan: Plan, origin: string): Promise<string> {
+/** An edit link the server made. */
+export interface EditLink {
+  url: string;
+  /** The plan as the link holds it. */
+  plan: Plan;
+  /** Its plan's compact JSON length, format version and name length, for analytics. */
+  facts: PlanLinkFacts;
+}
+
+/** The edit link for a plan (in feet) on `origin`, with what analytics records of its plan. */
+export async function editLink(plan: Plan, origin: string): Promise<EditLink> {
   const editable = editablePlan(plan);
   // Unreachable for a plan that passed the schema (at least one room, three corners each).
   if (!editable.ok)
     throw new Error(`editablePlan refused a valid plan: ${editable.why.join(', ')}`);
-  return buildPlanUrl(new URL('/', origin).toString(), editable.plan, { compress: true });
+  // Compacted once, for the link and its facts (buildPlanUrl's own steps).
+  const json = compact(editable.plan);
+  const url = await buildShareUrl(new URL('/', origin).toString(), json, { compress: true });
+  return { url, plan: editable.plan, facts: planLinkFacts(editable.plan, undefined, json) };
+}
+
+/** The edit link for a plan (in feet) on `origin`. */
+export async function planLink(plan: Plan, origin: string): Promise<string> {
+  return (await editLink(plan, origin)).url;
 }

@@ -13,6 +13,7 @@ import { isRectangle, outlineArea, roomBounds } from '../src/core/geometry/walls
 import { formatIssues, loadPlan, type LoadIssue } from '../src/core/load';
 import { PLAN_VERSION, Plan, UNITS, type Unit, type UNIT_SYSTEMS } from '../src/core/schema';
 import { readPlanLink } from '../src/core/share/plan';
+import { linkRef, type LinkRef, type PlanLinkFacts } from '../src/core/share/linkId';
 import { readReadableLink } from '../src/core/share/readable';
 import {
   FEET_PER_CM,
@@ -24,7 +25,7 @@ import {
 } from '../src/core/units';
 import { doorConnections, roomName } from '../src/core/floor';
 import { jsonSample, rawSample } from '../src/core/sample';
-import { planLink } from './link';
+import { editLink, type EditLink } from './link';
 import {
   acceptedLines,
   expectation,
@@ -90,6 +91,14 @@ export interface ToolStats {
   /** What was taken leniently (input.ts), on any call. */
   accepted?: Accepted[];
   /**
+   * The edit link the call made, as its id (src/core/share/linkId.ts: a hash that cannot be turned
+   * back into the plan), its lengths, and its plan's compact JSON length, format version and name
+   * length, so opens of it can be counted. Never the link or the name.
+   */
+  link?: LinkRef & PlanLinkFacts;
+  /** `read_plan`: the id and lengths of the link it was given and read, and its plan's version. */
+  readLink?: LinkRef & { plan_version?: number };
+  /**
    * For a failed call only: which fields failed (`error_paths`, `error_codes`), the value received
    * at each (`error_values`), the shape of the input (`input_shape`: keys, types and counts) and
    * the input itself, cut to 2,000 characters (`input_sample`), so the failure can be reproduced.
@@ -97,6 +106,18 @@ export interface ToolStats {
    */
   diag?: Record<string, unknown>;
 }
+
+/** The link a call made, for `ToolStats`: its id and lengths, and its plan's (never content). */
+const madeLink = async (made: EditLink) => {
+  const ref = await linkRef(made.url);
+  return ref ? { ...ref, ...made.facts } : undefined;
+};
+
+/** The link `read_plan` read: its id and lengths, and the format version its plan was in. */
+const readLinkStat = async (href: string, version: number) => {
+  const ref = await linkRef(href);
+  return ref ? { ...ref, plan_version: version } : undefined;
+};
 
 const planStats = (plan: Plan, unit: string, issues: Issue[]): ToolStats => ({
   rooms: plan.rooms.length,
@@ -381,7 +402,8 @@ export async function createPlan(args: { plan?: unknown }, origin: string): Prom
   const { plan, unit, unitSystem, warnings, accepted } = input;
   const issues = [...warnings, ...checkLayout(plan, { unitSystem })];
   const summary = summarize(plan, unitSystem);
-  const url = await planLink(plan, origin);
+  const made = await editLink(plan, origin);
+  const url = made.url;
   return {
     text: [
       summary,
@@ -390,7 +412,12 @@ export async function createPlan(args: { plan?: unknown }, origin: string): Prom
       ...linkLines(plan.name, url),
     ].join('\n'),
     structured: { plan: fromFeet(plan, unit), issues, summary, url, editable: true },
-    stats: { ...planStats(plan, unit, issues), editable: true, accepted },
+    stats: {
+      ...planStats(plan, unit, issues),
+      editable: true,
+      accepted,
+      link: await madeLink(made),
+    },
   };
 }
 
@@ -525,7 +552,8 @@ export async function readPlan(
     ...result.repairs.filter((r) => !/: given the id "/.test(r)),
   ];
   // A fresh link on this site, never whatever host the link named.
-  const link = await planLink(plan, origin);
+  const made = await editLink(plan, origin);
+  const link = made.url;
   const noteLines = notes.length
     ? ['Not understood or changed when the link was read:', ...notes.map((n) => `- ${n}`)]
     : [];
@@ -549,6 +577,8 @@ export async function readPlan(
       ...planStats(plan, unitOfDisplay(unitSystem), issues),
       editable: true,
       ...(accepted.length ? { accepted } : {}),
+      link: await madeLink(made),
+      readLink: await readLinkStat(href, result.from),
     },
   };
 }

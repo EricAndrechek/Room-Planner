@@ -11,12 +11,18 @@
  * network and location data for the request (`cf_*`), the environment, and the caller's IP as
  * `$ip` for PostHog's GeoIP, as for the website's own analytics. Events have no person profile.
  *
- * A call that worked sends no plan content, names, labels or links. A call that FAILED also sends
- * what failed, so the server can be fixed: the failing fields' paths and issue codes, the value
- * received at each (`error_values`: up to 5, as JSON, 120 characters each), the input's shape
- * (keys, types, counts, lengths) and the input itself cut to 2,000 characters (`input_sample`: the
- * tool's arguments as JSON; for `read_plan`, the link). The privacy page says so
- * (src/pages/privacy.astro, `MCP_PRIVACY` in src/lib/site.ts): keep the three in step.
+ * A call that worked sends no plan content, names, labels or links. A call that made an edit link
+ * sends the link's id (`link_id`: src/core/share/linkId.ts, a hash that cannot be turned back into
+ * the plan), its form and lengths (`link_kind`, `link_length`, `payload_length`), its plan's
+ * compact JSON length, format version and name length (`plan_json_length`, `plan_version`,
+ * `name_length`) and `origin`; `read_plan` adds the same for the link it read (`read_link_id`,
+ * `read_link_kind`, `read_link_length`, `read_payload_length`, `read_plan_version`). So the
+ * planner's `share_link_opened` can be matched to them. A call that FAILED also sends what failed,
+ * so the server can be fixed: the failing fields' paths and issue codes, the value received at
+ * each (`error_values`: up to 5, as JSON, 120 characters each), the input's shape (keys, types,
+ * counts, lengths) and the input itself cut to 2,000 characters (`input_sample`: the tool's
+ * arguments as JSON; for `read_plan`, the link). The privacy page says so (src/pages/privacy.astro,
+ * `MCP_ANALYTICS`): keep the two in step.
  */
 import type { Issue, ToolStats } from './tools';
 
@@ -215,6 +221,23 @@ const inputProps = (stats?: ToolStats) => ({
   ...(stats?.diag?.input_sample ? { input_sample: stats.diag.input_sample } : {}),
 });
 
+/** The edit link a call made and the link it read: ids, lengths and versions (never the links). */
+const linkProps = (stats: ToolStats | undefined, origin: 'mcp' | 'api') => {
+  const read = stats?.readLink;
+  return {
+    ...(stats?.link ? { ...stats.link, origin } : {}),
+    ...(read
+      ? {
+          read_link_id: read.link_id,
+          read_link_kind: read.link_kind,
+          read_link_length: read.link_length,
+          read_payload_length: read.payload_length,
+          ...(read.plan_version === undefined ? {} : { read_plan_version: read.plan_version }),
+        }
+      : {}),
+  };
+};
+
 const severityCounts = (issues: Issue[] = []) => ({
   issues_error: issues.filter((i) => i.severity === 'error').length,
   issues_warning: issues.filter((i) => i.severity === 'warning').length,
@@ -279,6 +302,7 @@ export async function buildEvents(
           unit: a.stats?.unit ?? null,
           editable: a.stats?.editable ?? null,
           duration_ms: a.durationMs,
+          ...linkProps(a.stats, 'mcp'),
           ...severityCounts(a.stats?.issues),
           ...inputProps(a.stats),
         });
@@ -303,6 +327,7 @@ export async function buildEvents(
           items: a.stats?.items ?? null,
           unit: a.stats?.unit ?? null,
           duration_ms: a.durationMs,
+          ...linkProps(a.stats, 'api'),
           ...severityCounts(a.stats?.issues),
           ...inputProps(a.stats),
         });
