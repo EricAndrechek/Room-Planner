@@ -3,17 +3,23 @@
  * /privacy/: the privacy policy, in plain English, for people and for the Claude and ChatGPT
  * directories (docs/DIRECTORY-LISTINGS.md). One section per way data can leave the browser, so a
  * new one (a new service, a new kind of data) is one more entry in `sections`. Keep it in step with
- * the help page's privacy section, MCP_PRIVACY (src/lib/site.ts) and what the code sends:
- * src/components/PostHog.astro (replays), src/lib/diagnostics.ts (what a failure reports) and
- * worker/analytics.ts (the server).
+ * the help page's privacy section, MCP_HANDLING (src/lib/site.ts) and what the code sends:
+ * src/components/PostHog.astro (replays), src/lib/diagnostics.ts (what a failure reports),
+ * src/lib/insights.ts and src/hooks/useScreenState.ts (plan counts and sizes, link ids, the screen
+ * state) and worker/analytics.ts (the server). It is brief and general where the code is open to
+ * read; each sentence must stay true.
  */
 import Content from '../layouts/Content.astro';
 import { withBase } from '../lib/paths';
-import { MCP_PRIVACY, SITE_NAME } from '../lib/site';
+import { MCP_HANDLING, SITE_NAME } from '../lib/site';
+
+/** What the MCP server records (worker/analytics.ts); /agents/, help and llms.txt link here. */
+const MCP_ANALYTICS =
+  "For usage analytics it sends PostHog the tool name, whether the call worked, the plan's size and issue counts, the client app's name, the request's headers (such as the user agent and language, never credentials), its IP address and Cloudflare's location and network data for it, like the website's own analytics. A call that works records no plan content, names or links; a link it makes or reads is counted by a one-way hash of it, as on the website. A call that fails also records what failed, so the server can be fixed: which fields were wrong, the values received in them, and the input itself (the plan or link the assistant sent), cut to 2,000 characters.";
 
 const title = `Privacy Policy | ${SITE_NAME}`;
 const description = `What ${SITE_NAME}, its MCP server and its API collect: your plans are saved in your browser; usage analytics, session replays and samples of what fails; nothing sold.`;
-const UPDATED = '2026-12-08';
+const UPDATED = '2026-12-11';
 const ISSUES = 'https://github.com/EricAndrechek/Room-Planner/issues';
 const link = (href: string, text: string) =>
   `<a href="${href}" class="text-indigo-700 underline">${text}</a>`;
@@ -30,7 +36,7 @@ const sections: { id: string; title: string; html: string[] }[] = [
     id: 'plans',
     title: 'Your plans',
     html: [
-      `Plans are saved in your browser's local storage on your device. Clearing the site's data deletes them; they do not sync between devices. A share link carries the whole plan in the part after <code>#</code>, which a browser does not send to the server when the link is opened, so opening or sending one uploads nothing to ${SITE_NAME}'s server. What analytics see of a plan is described next: a session replay shows the plan on screen, and a link or plan that fails to open is sampled so we can fix it.`,
+      `Plans are saved in your browser's local storage on your device. Clearing the site's data deletes them; they do not sync between devices. A share link carries the whole plan in the part after <code>#</code>, which a browser does not send to the server when the link is opened, so opening or sending one uploads nothing to ${SITE_NAME}'s server. What analytics see of a plan is described next.`,
     ],
   },
   {
@@ -39,7 +45,7 @@ const sections: { id: string; title: string; html: string[] }[] = [
     html: [
       `We use PostHog (US cloud) for usage analytics: which features are used, error reports, and session replays. Your browser sends these to PostHog directly; PostHog uses your IP address to work out an approximate location (country and city) and does not keep a profile of you. There are no accounts, so none of it is tied to who you are unless you type that into the planner yourself. Your browser's Do Not Track setting is respected, and you can ${link(withBase('help/#privacy'), 'turn analytics off')} on this device.`,
       `Session replays record the page as you use it: the plan on screen, and what you type or paste into the planner's fields, which are sizes and the names you give rooms, pieces and plans. The boxes where a plan is pasted to import it are hidden from replays, since anything can be pasted there. The Share dialog shows the plan's link and its text, so a replay of it holds the plan. A field for a password, an email address or a phone number would be masked; the planner has none (“Email it to me” opens your own mail app, and the address is typed there).`,
-      `Events record what was done rather than the plan: counts and settings, such as how many rooms and pieces a plan has, its units and the feature used. A click records which button or field it was, with its label, and some labels include a name you gave a piece or a room (“Width of Sofa”).`,
+      `Events record what was done rather than the plan: counts and settings, such as how many rooms and pieces a plan has, its units and the feature used. They also note the state of the planner at the time (such as the open step, how many rooms, pieces and warnings the plan has, and how long since the planner was last opened on this device) and the plan's size in counts and lengths. A plan link that is made or opened is counted by a short one-way hash of it, not the link itself. A click records which button or field it was, with its label, and some labels include a name you gave a piece or a room (“Width of Sofa”).`,
       `When something does not work, we also record what failed, so we can reproduce and fix it. For a size the planner rejected, adjusted or asked you to confirm: the text you typed (up to 40 characters), which field it was (room width, door width and so on) and the limit it hit. For a link that does not open, a plan that cannot be imported or read back from your browser's storage, and an export or share link that cannot be made: the reason, and a sample of the link or plan that failed, up to 2,000 characters, which can include the names and sizes in it. A paste that does not look like a plan or a link is only counted, not sampled. Things that work send no such sample.`,
       `Cloudflare, which hosts the site, also counts page views with Cloudflare Web Analytics (no cookies, aggregate only).`,
     ],
@@ -48,7 +54,7 @@ const sections: { id: string; title: string; html: string[] }[] = [
     id: 'assistants',
     title: 'AI assistants: the MCP server and the API',
     html: [
-      `If you ask an AI assistant to use ${SITE_NAME} (${link(withBase('agents/'), 'how')}), the assistant sends the plan it is working on to ${SITE_NAME}'s server at <code>/mcp</code> or <code>/api/</code>. ${MCP_PRIVACY}`,
+      `If you ask an AI assistant to use ${SITE_NAME} (${link(withBase('agents/'), 'how')}), the assistant sends the plan it is working on to ${SITE_NAME}'s server at <code>/mcp</code> or <code>/api/</code>. ${MCP_HANDLING} ${MCP_ANALYTICS}`,
       `The REST API (<code>/api/</code>) follows the same rules: the plan is processed in memory and discarded. Analytics record the operation, whether it worked, counts, the request's headers (never credentials), its IP address and location data; a request that works records no plan content, and one that fails also records what failed and its input, cut to 2,000 characters.`,
       `Cloudflare keeps request logs for this server (time, address, headers and timing; never the request body or the plan) for about a week, to run and debug it.`,
       `Your assistant's own privacy terms cover the conversation itself.`,

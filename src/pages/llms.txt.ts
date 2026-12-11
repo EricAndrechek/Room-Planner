@@ -31,7 +31,7 @@ Key facts:
 
 - Price: free. No account, trial or paid version.
 - Platform: any modern web browser on desktop, tablet or phone. Installable as a progressive web app; works offline after the first visit.
-- Privacy: plans are saved in the browser's local storage, not on a server. A plan reaches the MCP server only when an AI assistant is asked to use it. Usage analytics (session replays of the planner, and a capped sample of anything that fails) can be turned off on the help page; details: ${url('privacy/')}.
+- Privacy: plans are saved in the browser's local storage, not on a server. A plan reaches the MCP server only when an AI assistant is asked to use it. Usage analytics can be turned off on the help page; details: ${url('privacy/')}.
 - Share links: a link carries the whole layout in the URL fragment (\`#s=\` followed by base64url-encoded, deflate-compressed JSON), which a browser does not send to the server when the link is opened. Opening a link adds a copy of the layout as a new plan in the recipient's browser; the link is a snapshot.
 - Scope: one floor per plan, with any number of connected rooms (each a rectangle, an L-shape or any outline with straight walls), drawn in 2D from above. Rooms share walls with zero thickness, so a plan is a little narrower than the real building. Furniture pieces are rectangles, L-shapes or ellipses with a name, size, color and rotation.
 - Doors between rooms: a door on a wall two rooms share connects them and can swing into either room; furniture in its way is flagged in both rooms.
@@ -75,9 +75,9 @@ ${planLinkGuide(url, 'the MCP server below')}
 
 The same operations over plain HTTP: ${url('openapi.json')} (OpenAPI 3.1).
 
-In Chrome with WebMCP (\`chrome://flags/#enable-webmcp-testing\`, or the origin trial), the planner page itself registers tools on \`document.modelContext\` for the browser's agent: \`get_plan\`, \`check_layout\`, \`add_item\`, \`update_item\`, \`set_aside_item\`, \`place_item\`, \`remove_item\`, \`add_opening\`, \`update_opening\`, \`remove_opening\`, \`add_room\`, \`update_room\`, \`remove_room\` and \`replace_plan\` (which asks the user first). Each edit is one undo step on the user's open plan, in its display unit, made in the browser (a call that fails is reported to analytics with its input, cut to 2,000 characters).
+In Chrome with WebMCP (\`chrome://flags/#enable-webmcp-testing\`, or the origin trial), the planner page itself registers tools on \`document.modelContext\` for the browser's agent: \`get_plan\`, \`check_layout\`, \`add_item\`, \`update_item\`, \`set_aside_item\`, \`place_item\`, \`remove_item\`, \`add_opening\`, \`update_opening\`, \`remove_opening\`, \`add_room\`, \`update_room\`, \`remove_room\` and \`replace_plan\` (which asks the user first). Each edit is one undo step on the user's open plan, in its display unit, made in the browser.
 
-${MCP_PRIVACY}
+${MCP_PRIVACY} Privacy policy: ${url('privacy/')}.
 
 ## Guides
 
