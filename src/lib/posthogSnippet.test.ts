@@ -1,7 +1,8 @@
 /**
  * The PostHog snippet's `before_send` (src/components/PostHog.astro, an inline script, so it is read
- * out of the file here), the capture options every page gets, and what session replays mask: the
- * planner's fields are shown, a field that takes contact details is not.
+ * out of the file here): it drops noise and adds the page's own properties. Then the capture
+ * options every page gets, and what session replays mask: the planner's fields are shown, a field
+ * that takes contact details is not.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +13,14 @@ const source = readFileSync(new URL('../components/PostHog.astro', import.meta.u
 const body = /\/\/ dropNoise:start([\s\S]*?)\/\/ dropNoise:end/.exec(source)?.[1] ?? '';
 type Event = { event: string; properties?: Record<string, unknown> } | null;
 const dropNoise = new Function(`${body}; return dropNoise;`)() as (e: Event) => Event;
+const inAppBody = /\/\/ inApp:start([\s\S]*?)\/\/ inApp:end/.exec(source)?.[1] ?? '';
+const inApp = new Function(`${inAppBody}; return inApp;`)() as (ua: string) => string | false;
+const withPageBody = /\/\/ withPage:start([\s\S]*?)\/\/ withPage:end/.exec(source)?.[1] ?? '';
+/** The snippet's `withPage`, reading `window.rpPageProps` from `page`. */
+const withPageFor = (page: Record<string, unknown> | undefined) =>
+  new Function('window', `${withPageBody}; return withPage;`)({ rpPageProps: page }) as (
+    e: Event,
+  ) => Event;
 
 const exception = (value: string, frames: unknown[] = []) => ({
   event: '$exception',
@@ -39,7 +48,74 @@ describe('the PostHog snippet', () => {
   it('captures dead and rage clicks, with the filter installed', () => {
     expect(source).toMatch(/capture_dead_clicks: true/);
     expect(source).toMatch(/rageclick: true/);
-    expect(source).toMatch(/before_send: dropNoise/);
+    // Only where PostHog starts does the planner store anything for analytics (analyticsAllowed).
+    expect(source).toMatch(
+      /if \(debug \|\| \(!navigator\.webdriver && !local\)\) \{\s+\/\/[^\n]*\n\s+window\.rpAnalyticsOn = true;\s+posthog\.init\(/,
+    );
+    expect(source).toMatch(/before_send: \(event\) => withPage\(dropNoise\(event\)\),/);
+  });
+
+  it("adds the page's own properties to its events, under the event's own", () => {
+    const withPage = withPageFor({
+      open_dialog: 'share',
+      rooms_on_plan: 2,
+      display_mode: 'browser',
+    });
+    expect(
+      withPage({ event: 'export_png', properties: { rooms: 3, open_dialog: 'export' } }),
+    ).toEqual({
+      event: 'export_png',
+      properties: { open_dialog: 'export', rooms_on_plan: 2, display_mode: 'browser', rooms: 3 },
+    });
+    // PostHog's own events about the page get them too...
+    for (const event of [
+      '$pageview',
+      '$pageleave',
+      '$autocapture',
+      '$rageclick',
+      '$dead_click',
+      '$exception',
+    ]) {
+      expect(withPage({ event, properties: {} })?.properties).toHaveProperty('rooms_on_plan', 2);
+    }
+    // ...but not a replay's chunks, or its other internal events.
+    for (const event of ['$snapshot', '$identify', '$set', '$opt_in']) {
+      expect(withPage({ event, properties: { a: 1 } })?.properties).toEqual({ a: 1 });
+    }
+    // A dropped event stays dropped, and a page without any sends events as they are.
+    expect(withPage(null)).toBeNull();
+    const plain = { event: 'export_png', properties: { a: 1 } };
+    expect(withPageFor(undefined)(plain)).toEqual({ event: 'export_png', properties: { a: 1 } });
+  });
+
+  it("keeps the page's properties in the page's memory, never in PostHog's storage", () => {
+    // Stored super properties would reach other pages, and pages that Back restores.
+    expect(source).not.toMatch(/\.register\(\{[^}]*(display_mode|in_app)/);
+    expect(source).not.toMatch(/ph\.unregister/);
+    expect(source).toMatch(
+      /window\.rpPageProps = Object\.assign\(window\.rpPageProps \|\| \{\}, \{/,
+    );
+  });
+
+  it('a session ends after 2 hours without activity (the SDK allows 1 minute to 10 hours)', () => {
+    expect(source).toMatch(/session_idle_timeout_seconds: 7200,/);
+  });
+
+  it('every event says whether the site runs as an installed app, and in which app browser', () => {
+    expect(source).toMatch(
+      /display_mode:\s+window\.matchMedia && matchMedia\('\(display-mode: standalone\)'\)/,
+    );
+    expect(source).toMatch(/in_app: inApp\(navigator\.userAgent\),/);
+    const ios =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+    expect(inApp(`${ios} Instagram 350.0.0.0.0 (iPhone15,3; iOS 18_1; en_US)`)).toBe('instagram');
+    expect(inApp(`${ios} [FBAN/FBIOS;FBAV/480.0.0.0;FBBV/1;FBDV/iPhone15,3]`)).toBe('facebook');
+    expect(inApp(`${ios} Safari Line/14.20.0`)).toBe('line');
+    const android =
+      'Mozilla/5.0 (Linux; Android 15; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36';
+    expect(inApp(android)).toBe('webview');
+    expect(inApp(`${ios} Version/18.1 Safari/604.1`)).toBe(false);
+    expect(inApp(android.replace('; wv)', ')'))).toBe(false);
   });
 
   it('replays show what is typed, except in fields for contact details', () => {
