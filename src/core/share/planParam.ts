@@ -40,6 +40,15 @@ function rawParam(url: URL): string | null {
 /** Whether `href` carries a plan link. */
 export const hasPlanParam = (href: string): boolean => rawParam(new URL(href)) !== null;
 
+/** The text after `plan=` as it is in `href` (not decoded), or null (share/linkId.ts). */
+export const planParamText = (href: string): string | null => {
+  try {
+    return rawParam(new URL(href));
+  } catch {
+    return null;
+  }
+};
+
 const decode = (raw: string): string => {
   try {
     return decodeURIComponent(raw);
