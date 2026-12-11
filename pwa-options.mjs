@@ -57,9 +57,12 @@ export const pwaOptions = {
     ],
   },
   generateSW: {
-    // The whole app shell: pages, hashed JS/CSS, fonts, icons. Excluded: social cards,
-    // store screenshots and source maps (only fetched by crawlers / the installer / devtools).
-    globPatterns: ['**/*.{html,js,css,svg,png,ico,woff2}'],
+    // The app shell: the planner (`/`) and /help/, hashed JS/CSS, fonts, icons. Other pages (FAQ,
+    // guides, privacy, agents) are not precached: every visitor downloaded all of them after each
+    // deploy, which cost a Worker request each and phone data for pages few people open. They load
+    // from the network like any page. Also excluded: social cards, store screenshots and source maps
+    // (only fetched by crawlers / the installer / devtools).
+    globPatterns: ['index.html', 'help/index.html', '**/*.{js,css,svg,png,ico,woff2}'],
     globIgnores: [
       // Cloudflare redirects /404/ -> /404 and serves it with status 404, which fails precaching.
       '404.html',
