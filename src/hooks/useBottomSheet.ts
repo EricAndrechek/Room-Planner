@@ -36,6 +36,8 @@ interface Metrics {
   heights: DetentHeights;
   /** How much of the bottom of the screen the on-screen keyboard covers (px), else 0. */
   keyboard: number;
+  /** False until the sheet and the screen have been measured (the heights are a guess). */
+  measured: boolean;
 }
 
 /** The height the sheet rests at: its detent, kept below the top bar above the keyboard. */
@@ -43,18 +45,39 @@ const restingHeight = (d: Detent, m: Metrics) =>
   Math.max(m.heights.peek, Math.min(m.heights[d], m.heights.full - m.keyboard));
 
 /**
+ * Put the sheet on screen: `height` px tall, its bottom `keyboard` px above the bottom of the
+ * screen. The element's layout box hangs just below the screen (`top: 100%`) and is lifted into
+ * view with a transform, so moving it never moves anything in the page's layout: a sheet that
+ * rose by changing its top edge counted as a layout shift (CLS) every time it moved without a tap
+ * right before it (the on-screen keyboard opening or closing, start-up). Its height only moves its
+ * bottom edge, which does not shift the content laid out from its top.
+ */
+function place(sheet: HTMLElement, height: number, keyboard: number) {
+  sheet.style.height = `${height}px`;
+  sheet.style.transform = `translateY(${-(height + keyboard)}px)`;
+}
+
+/** How far the sheet is lifted above the bottom of the screen right now (px), mid-slide too. */
+function liftOf(sheet: HTMLElement): number {
+  const t = getComputedStyle(sheet).transform;
+  return t && t !== 'none' ? -new DOMMatrixReadOnly(t).m42 : 0;
+}
+
+/**
  * The phone editor's bottom sheet: which detent it rests at (remembered for the session), its
  * heights for this screen, dragging it by its header (or down from the top of its content), the
  * handle's tap and keyboard resizing, and keeping it above the on-screen keyboard.
  *
- * The sheet's height is written to the element directly (also every frame of a drag); React only
- * renders its contents. `enabled` is false on wide screens, where the same element is the sidebar.
+ * The sheet's height and lift are written to the element directly (also every frame of a drag);
+ * React only renders its contents. `enabled` is false on wide screens, where the same element is
+ * the sidebar.
  */
 export function useBottomSheet(enabled: boolean) {
   const [detent, setDetentState] = useState<Detent>(loadDetent);
   const [metrics, setMetrics] = useState<Metrics>({
     heights: { peek: 72, half: 380, full: 760 },
     keyboard: 0,
+    measured: false,
   });
   const sheetRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
@@ -63,7 +86,8 @@ export function useBottomSheet(enabled: boolean) {
 
   const detentRef = useRef(detent);
   const metricsRef = useRef(metrics);
-  useEffect(() => {
+  // A layout effect, so the sheet's own layout effects below already see this render's values.
+  useLayoutEffect(() => {
     detentRef.current = detent;
     metricsRef.current = metrics;
   });
@@ -71,15 +95,48 @@ export function useBottomSheet(enabled: boolean) {
   const visibleHeight = restingHeight(detent, metrics);
 
   const dragging = useRef(false);
-  const applyHeight = useCallback(() => {
-    const sheet = sheetRef.current;
-    if (sheet) sheet.style.height = `${restingHeight(detentRef.current, metricsRef.current)}px`;
+  /** What is on the element now: its height, and the keyboard it was placed above. */
+  const placed = useRef<{ height: number; keyboard: number } | null>(null);
+  /** A lower height waiting for the slide down to end (see `settle`). */
+  const pendingHeight = useRef<number | null>(null);
+
+  const setHeight = useCallback((sheet: HTMLElement, height: number) => {
+    pendingHeight.current = null;
+    sheet.style.height = `${height}px`;
+    if (placed.current) placed.current.height = height;
   }, []);
+
+  /**
+   * Move the sheet to its resting height. It slides (the CSS transition on its transform), except
+   * for its first placement and when the on-screen keyboard came or went, which it follows at
+   * once. Growing takes the new height at once (the part not yet on screen hangs below it);
+   * shrinking keeps the taller box until the slide down ends, so the content never stops short of
+   * the bottom of the screen mid-slide.
+   */
+  const settle = useCallback(() => {
+    const sheet = sheetRef.current;
+    const m = metricsRef.current;
+    if (!sheet || !m.measured) return;
+    const height = restingHeight(detentRef.current, m);
+    const prev = placed.current;
+    const slide = !!prev && !m.keyboard && prev.keyboard === m.keyboard;
+    sheet.style.transition = slide ? '' : 'none';
+    sheet.style.transform = `translateY(${-(height + m.keyboard)}px)`;
+    if (!prev) placed.current = { height, keyboard: m.keyboard };
+    placed.current!.keyboard = m.keyboard;
+    if (slide && height < placed.current!.height && Math.abs(liftOf(sheet) - height) > 0.5) {
+      pendingHeight.current = height;
+    } else {
+      setHeight(sheet, height);
+    }
+    // Not sliding: start from here (style flushed while the transition is off).
+    if (!slide) void sheet.offsetHeight;
+  }, [setHeight]);
 
   const setDetent = useCallback(
     (d: Detent, input?: SheetInput) => {
       if (d === detentRef.current) {
-        applyHeight(); // e.g. a drag let go near where it started: settle back
+        settle(); // e.g. a drag let go near where it started: settle back
         return;
       }
       detentRef.current = d;
@@ -87,7 +144,7 @@ export function useBottomSheet(enabled: boolean) {
       saveDetent(d);
       if (input) track('sheet_resized', { to: d, input });
     },
-    [applyHeight],
+    [settle],
   );
 
   /** Collapsed? Open to half (e.g. a piece tapped on the plan, to show its card). */
@@ -118,8 +175,10 @@ export function useBottomSheet(enabled: boolean) {
     const next: Metrics = {
       heights: detentHeights(screen, header.offsetHeight + safeBottom, screen - top),
       keyboard: covered > 1 ? covered : 0,
+      measured: true,
     };
     setMetrics((m) =>
+      m.measured &&
       m.keyboard === next.keyboard &&
       m.heights.peek === next.heights.peek &&
       m.heights.half === next.heights.half &&
@@ -147,23 +206,38 @@ export function useBottomSheet(enabled: boolean) {
     };
   }, [enabled, measure]);
 
-  // --- Applying the resting height (animated by the sheet's CSS transition) ----------------------
+  // --- Applying the resting height (slid by the sheet's CSS transition) --------------------------
+  // Before the first measurement nothing is placed (the sheet waits below the screen), so the
+  // sheet never slides from the guessed heights to the measured ones as the planner starts.
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
     if (!enabled) {
       // Wide screen: the same element is the sidebar again.
+      placed.current = null;
+      pendingHeight.current = null;
       sheet.style.height = '';
-      sheet.style.bottom = '';
+      sheet.style.transform = '';
       sheet.style.transition = '';
       return;
     }
     if (dragging.current) return;
-    sheet.style.bottom = metrics.keyboard ? `${metrics.keyboard}px` : '';
-    // Follow the keyboard at once (no height animation), so the focused field can be scrolled to.
-    sheet.style.transition = metrics.keyboard ? 'none' : '';
-    sheet.style.height = `${visibleHeight}px`;
-  }, [enabled, visibleHeight, metrics.keyboard]);
+    // Follows the keyboard at once (no slide), so the focused field can be scrolled to.
+    settle();
+  }, [enabled, detent, visibleHeight, metrics.keyboard, metrics.measured, settle]);
+
+  // A slide down has ended: the sheet takes its lower height (see `settle`).
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!enabled || !sheet) return;
+    const onEnd = (e: TransitionEvent) => {
+      if (e.target === sheet && e.propertyName === 'transform' && pendingHeight.current !== null) {
+        setHeight(sheet, pendingHeight.current);
+      }
+    };
+    sheet.addEventListener('transitionend', onEnd);
+    return () => sheet.removeEventListener('transitionend', onEnd);
+  }, [enabled, setHeight]);
 
   // The keyboard opened (or the sheet changed size under it): keep the focused field in view.
   useEffect(() => {
@@ -199,7 +273,8 @@ export function useBottomSheet(enabled: boolean) {
     if (!sheet) return;
     drag.current = {
       startY: y,
-      startHeight: sheet.getBoundingClientRect().height,
+      // Where it shows now (mid-slide too), not its box, which can hang lower while it slides.
+      startHeight: liftOf(sheet) - metricsRef.current.keyboard,
       moved: false,
       samples: [],
     };
@@ -215,6 +290,7 @@ export function useBottomSheet(enabled: boolean) {
       d.moved = true;
       d.startY = y; // follow from here, so the sheet does not jump by the slop
       dragging.current = true;
+      pendingHeight.current = null;
       sheet.style.transition = 'none';
     }
     const { heights, keyboard } = metricsRef.current;
@@ -222,7 +298,8 @@ export function useBottomSheet(enabled: boolean) {
     let h = d.startHeight - (y - d.startY);
     if (h > max) h = max + (h - max) * OVERDRAG;
     if (h < heights.peek) h = heights.peek - (heights.peek - h) * OVERDRAG;
-    sheet.style.height = `${h}px`;
+    place(sheet, h, keyboard);
+    if (placed.current) placed.current.height = h;
     const t = performance.now();
     d.samples.push({ t, h });
     while (d.samples.length > 2 && t - d.samples[0]!.t > VELOCITY_WINDOW_MS) d.samples.shift();

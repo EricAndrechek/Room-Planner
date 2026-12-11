@@ -78,13 +78,57 @@ const VULGAR_FRACTIONS: Record<string, string> = {
   '⅔': ' 2/3',
 };
 
+/** How a typed length is read where the text alone is ambiguous: the user's decimal separator. */
+export interface ParseOptions {
+  /** What `d,ddd` means: `','` a decimal comma (`9,999` = 9.999), `'.'` (default) thousands (9999). */
+  decimal?: ',' | '.';
+}
+
+const otherSeparator = (d: ',' | '.'): ',' | '.' => (d === ',' ? '.' : ',');
+
+/**
+ * One number with commas and/or periods in it, as plain digits and at most one decimal point.
+ * - both kinds: the last one is the decimal point (`1.234,5` and `1,234.5` are 1234.5);
+ * - repeated three-digit groups are thousands (`1,234,567`, `1.234.567`);
+ * - a lone leading 0 before a comma is a decimal (`0,125`);
+ * - otherwise one comma is a decimal point, except `d,ddd` (one to three digits, then exactly
+ *   three), which follows `decimal` (`9,999` is 9999 or 9.999).
+ * A period alone stays a decimal point.
+ */
+const resolveSeparators = (tok: string, decimal: ',' | '.'): string => {
+  if (!tok.includes(',')) {
+    // Periods only: one is a decimal point; repeated three-digit groups are thousands.
+    return /^\d{1,3}(?:\.\d{3}){2,}$/.test(tok) ? tok.replace(/\./g, '') : tok;
+  }
+  const groups = tok.split(/[.,]/);
+  const seps = tok.match(/[.,]/g) ?? [];
+  if (new Set(seps).size > 1) {
+    // Both: the last separator is the decimal point, the rest are thousands.
+    const last = seps[seps.length - 1];
+    const at = tok.lastIndexOf(last);
+    return tok.slice(0, at).replace(/[.,]/g, '') + '.' + tok.slice(at + 1);
+  }
+  if (seps.length > 1) {
+    // Commas only, more than one: thousands when grouped like it, else not a number we can read.
+    return /^\d{1,3}(?:,\d{3})+$/.test(tok) ? tok.replace(/,/g, '') : tok.replace(/,/g, '.');
+  }
+  const [before, after] = groups;
+  if (before === '0' || after.length !== 3 || before.length > 3 || decimal === ',') {
+    return `${before}.${after}`;
+  }
+  return before + after;
+};
+
 /**
  * What people type, in one spelling: lower case; full-width and other compatibility forms folded
  * (NFKC); prime, curly and backtick marks as `'` and `"` (two `'` are `"`); dashes as `-`; `½` and
- * friends as ` 1/2`; a comma between digits as a decimal point (`2,5 m`), or a thousands separator
- * when three digits follow (`1,200 mm`); a letter `l` typed for the digit 1 (`l2'`, `1l`) as 1.
+ * friends as ` 1/2`; a comma between digits as a decimal point (`2,5 m`, `0,125`), or a thousands
+ * separator (`1,200 mm`); with both a comma and a period the last is the decimal point (`1.234,5`
+ * and `1,234.5` are 1234.5). When it could be either (`9,999`: one to three digits, a comma,
+ * exactly three) `options.decimal` says which the user's locale uses (default `'.'`: thousands);
+ * a letter `l` typed for the digit 1 (`l2'`, `1l`) as 1.
  */
-export const normalizeLength = (input: string): string =>
+export const normalizeLength = (input: string, options: ParseOptions = {}): string =>
   input
     .replace(/[½¼¾⅛⅜⅝⅞⅓⅔]/g, (c) => VULGAR_FRACTIONS[c] ?? c)
     .normalize('NFKC')
@@ -97,8 +141,7 @@ export const normalizeLength = (input: string): string =>
     .replace(/⁄/g, '/')
     .replace(/[−–—‐]/g, '-')
     .replace(/×/g, 'x')
-    .replace(/(\d),(\d{3})(?!\d)/g, '$1$2')
-    .replace(/(\d),(\d+)/g, '$1.$2')
+    .replace(/\d+(?:[.,]\d+)+/g, (tok) => resolveSeparators(tok, options.decimal ?? '.'))
     .trim();
 
 // A number: `12`, `12.5`, `.5`, `12.` or a fraction (`1/2`), or a whole number and a fraction
@@ -126,9 +169,13 @@ const PAIR_RE = /\d\s*(?:'|"|[a-z]+\.?)?\s*(?:x|\*|by)\s*\.?\d/;
  * inches (`11 7` = 11'7"), as it is after a second `'` (`11'7'`). Anything else (letters that are
  * not a unit, three numbers with no units, a size pair) is not a length.
  */
-export function parseLength(input: string, unitSystem: UnitSystem = 'ft-in'): LengthParse {
+export function parseLength(
+  input: string,
+  unitSystem: UnitSystem = 'ft-in',
+  options: ParseOptions = {},
+): LengthParse {
   // Stray marks after the last value's own mark add nothing: `9'9""`, `9'9"'`, `99":`, `9' .`.
-  const str = normalizeLength(input)
+  const str = normalizeLength(input, options)
     .replace(/(\d\.?\s*['"])[\s'".:;,]+$/, '$1')
     .replace(/(\d)\s*[\s.:;,]*[:;,][\s.:;,]*$|(\d)\s+\.$/, '$1$2');
   if (!str) return { ok: false, problem: 'empty' };
@@ -201,11 +248,12 @@ export function parseLength(input: string, unitSystem: UnitSystem = 'ft-in'): Le
 export const parseToFeet = (
   input: string | number | null | undefined,
   unitSystem: UnitSystem = 'ft-in',
+  options: ParseOptions = {},
 ): number => {
   if (input === null || input === undefined || input === '') return 0;
   if (typeof input === 'number')
     return Number.isFinite(input) ? input * SYSTEM_FEET_PER[unitSystem] : 0;
-  const r = parseLength(input, unitSystem);
+  const r = parseLength(input, unitSystem, options);
   return r.ok ? r.feet : 0;
 };
 
@@ -370,8 +418,17 @@ export function otherReading(
   unitSystem: UnitSystem,
   { min, max }: { min: number; max: number },
   kind: SizeKind = 'room',
+  options: ParseOptions = {},
 ): Reading | null {
-  const s = normalizeLength(input);
+  // A comma that could be a decimal point or a thousands separator: if the other reading fits, offer it.
+  const decimal = options.decimal ?? '.';
+  const here = normalizeLength(input, { decimal });
+  const there = normalizeLength(input, { decimal: otherSeparator(decimal) });
+  if (here !== there) {
+    const r = parseLength(input, unitSystem, { decimal: otherSeparator(decimal) });
+    if (r.ok && r.feet >= min - 1e-9 && r.feet <= max + 1e-9) return { feet: r.feet, typed: there };
+  }
+  const s = here;
   if (!/^\d*\.?\d+$/.test(s)) return null;
   const n = Number(s);
   const ok = (feet: number, typed: string): Reading | null =>
@@ -399,6 +456,38 @@ export function otherReading(
       : ok(n * FEET_PER_METER, `${s} m`);
   }
   return null;
+}
+
+/** One step of what a field shows, in feet: a whole inch, 0.01 ft, 0.1 in, 0.01 m, 0.1 cm. */
+const displayStepFeet = (unitSystem: UnitSystem): number => {
+  switch (unitSystem) {
+    case 'ft-in':
+      return 1 / 12;
+    case 'in':
+      return 1 / 120;
+    case 'ft':
+      return 0.01;
+    case 'm':
+      return 0.01 * FEET_PER_METER;
+    case 'cm':
+      return 0.1 * FEET_PER_CM;
+  }
+};
+
+/**
+ * A field's limits as it can show them: the minimum rounded up and the maximum rounded down to
+ * what the unit system displays (a 1.9 ft maximum is `1'10"`, not `1'11"`), so the number in the
+ * message is the number that is enforced, and anything the field accepts is shown exactly. If the
+ * range is too small for that (rounding crosses over), the exact limits are kept.
+ */
+export function shownLimits(
+  { min, max }: { min: number; max: number },
+  unitSystem: UnitSystem,
+): { min: number; max: number } {
+  const step = displayStepFeet(unitSystem);
+  const lo = Math.ceil(min / step - 1e-6) * step + 0;
+  const hi = Math.floor(max / step + 1e-6) * step;
+  return lo <= hi + 1e-9 ? { min: lo, max: hi } : { min, max };
 }
 
 /** `otherReading`'s length only (the room-size check's original form). */

@@ -11,6 +11,8 @@ try {
 } catch {
   /* not a git checkout */
 }
+// Every page carries it, so its bytes change with each commit; the service worker's precache leaves
+// it out of the pages' revisions (pwa-options.mjs, APP_VERSION). Rename it there too.
 const appVersion = sha ? `${pkg.version}+${sha.trim().slice(0, 7)}` : pkg.version;
 ---
 
@@ -37,12 +39,56 @@ const appVersion = sha ? `${pkg.version}+${sha.trim().slice(0, 7)}` : pkg.versio
     return message === 'Script error.' && !(frames && frames.length) ? null : event;
   };
   // dropNoise:end
+  // An app's own built-in browser, named from its token in the user agent; false: not one.
+  // inApp:start
+  const inApp = (ua) =>
+    /Instagram/.test(ua)
+      ? 'instagram'
+      : /FBA[NV]\//.test(ua)
+        ? 'facebook'
+        : /\bLine\//.test(ua)
+          ? 'line'
+          : /; wv\)/.test(ua)
+            ? 'webview'
+            : false;
+  // inApp:end
+  // What every event on this page carries besides its own properties (which win), kept in this
+  // page's memory only: never in PostHog's storage, which other pages and a page that Back restores
+  // would read. Whether the site runs as an installed app and inside which app's browser; on the
+  // planner, the screen it was on (src/lib/analytics.ts `setPageProps`). PostHog's own events get
+  // them only when they are about the page (views, clicks, errors), never replays.
+  // withPage:start
+  const PAGE_EVENTS = [
+    '$pageview',
+    '$pageleave',
+    '$autocapture',
+    '$rageclick',
+    '$dead_click',
+    '$exception',
+  ];
+  const withPage = (event) => {
+    const page = window.rpPageProps;
+    if (!event || !page) return event;
+    if (event.event.charAt(0) === '$' && PAGE_EVENTS.indexOf(event.event) < 0) return event;
+    event.properties = Object.assign({}, page, event.properties);
+    return event;
+  };
+  // withPage:end
+  window.rpPageProps = Object.assign(window.rpPageProps || {}, {
+    display_mode:
+      window.matchMedia && matchMedia('(display-mode: standalone)').matches
+        ? 'standalone'
+        : 'browser',
+    in_app: inApp(navigator.userAgent),
+  });
   const host = location.hostname;
   const debug = ls('rp:analytics-debug') === '1';
   const local = host === 'localhost' || host === '127.0.0.1';
 
   // Off under automation (tests) and on localhost, unless opted in for manual debugging.
   if (debug || (!navigator.webdriver && !local)) {
+    // Read by src/lib/analytics.ts `analyticsAllowed`: nothing is stored for analytics without it.
+    window.rpAnalyticsOn = true;
     posthog.init('phc_ykKVRqy82jxfkj4MNtEUhTRZKSLUQ2sDtUXizUoWQ77r', {
       api_host: 'https://us.i.posthog.com',
       defaults: '2026-08-30',
@@ -52,7 +98,7 @@ const appVersion = sha ? `${pkg.version}+${sha.trim().slice(0, 7)}` : pkg.versio
       // `data-ph` names, so a dead click on the plan says what was pressed.
       capture_dead_clicks: true,
       rageclick: true,
-      before_send: dropNoise,
+      before_send: (event) => withPage(dropNoise(event)),
       respect_dnt: true,
       opt_out_capturing_by_default: ls('rp:analytics-optout') === '1',
       // Replays show what is typed into the planner's fields (sizes; room, piece and plan names),
@@ -64,6 +110,9 @@ const appVersion = sha ? `${pkg.version}+${sha.trim().slice(0, 7)}` : pkg.versio
         maskAllInputs: false,
         maskInputOptions: { password: true, email: true, tel: true },
       },
+      // A session ends after 2 hours without activity (the SDK's default is 30 minutes; it allows
+      // up to 10 hours), so a plan left open over lunch is still one session.
+      session_idle_timeout_seconds: 7200,
       debug,
       loaded: (ph) =>
         ph.register({

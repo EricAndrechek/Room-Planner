@@ -43,14 +43,17 @@ A powerful, intuitive tool for planning room layouts with furniture, doors, and 
 
 ### 📴 Offline & Install
 
-- **Works Offline** - After the first visit the whole app is cached by a service worker
+- **Works Offline** - After the first visit the planner and the help page are cached by a service
+  worker; the other pages (FAQ, guides) are kept once opened
 - **Installable** - Add Room Planner to your home screen or desktop as a standalone app
-- **Update Prompts** - A small notice appears when a new version is ready
+- **Quiet Updates** - A new version applies by itself as soon as that loses nothing (at start, in
+  the background, or after a few idle seconds with no edits to undo); a small notice offers Reload
+  only when there are edits to undo
 
 ### 🔒 Privacy
 
 - **Your Plans Stay Local** - Floor plans are saved in your browser, not on a server; share links keep the layout in the URL fragment, which a browser does not send to the server
-- **Analytics You Can Turn Off** - Cookieless usage stats, error reports and session replays, plus a capped sample of anything that fails (a rejected size, a link or file that will not open) so it can be fixed; no accounts or profiles; opt out any time on the Help page ([privacy policy](https://room-planner.andrechek.com/privacy/))
+- **Analytics You Can Turn Off** - Usage stats, error reports and session replays, plus a capped sample of anything that fails (a rejected size, a link or file that will not open) so it can be fixed; no accounts or profiles; opt out any time on the Help page ([privacy policy](https://room-planner.andrechek.com/privacy/))
 
 ### 🤖 For AI Assistants
 
@@ -228,7 +231,7 @@ share links keep working because browsers carry the fragment across redirects. D
 
 ### Analytics
 
-Cookieless analytics, error tracking and session replays come from PostHog's web snippet
+Analytics, error tracking and session replays come from PostHog's web snippet
 (`src/components/PostHog.astro`), sent straight to PostHog US cloud
 (`us.i.posthog.com`); ad blockers may block it, which is accepted. Replays show what is typed
 into the planner's fields (sizes and names); password, email and phone inputs stay masked, and

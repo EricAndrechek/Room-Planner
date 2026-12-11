@@ -64,6 +64,9 @@ function rawFragment(href: string): string | null {
 
 export const hasReadableLink = (href: string): boolean => rawFragment(href) !== null;
 
+/** The text after `#p=` as it is in `href` (not decoded), or null (share/linkId.ts). */
+export const readableText = (href: string): string | null => rawFragment(href);
+
 /** `decodeURIComponent`, but a stray `%` is kept rather than failing the whole text. */
 const decode = (s: string): string => {
   try {

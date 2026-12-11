@@ -17,7 +17,7 @@ import {
 import { activePieces, partsOverlap, roomOf } from '../core/check';
 import { besideRoom, overlappedRooms, roomAt, roomName } from '../core/floor';
 import { itemParts } from '../core/geometry/shapes';
-import { GEOMETRY_EPSILON, type Point } from '../core/geometry';
+import { GEOMETRY_EPSILON, normalizeDegrees, type Point } from '../core/geometry';
 import {
   addItem,
   addRoom as addRoomOp,
@@ -492,7 +492,7 @@ export function placePiece(plan: Plan, id: Id, roomId?: Id): Plan {
 }
 
 /** The room a placed piece belongs to: the one its centre is in, else the nearest (by its box). */
-const homeRoom = (plan: Plan, item: Item): Room => {
+export const homeRoom = (plan: Plan, item: Item): Room => {
   const p = item.placement!;
   const inside = roomAt(plan, p);
   if (inside) return inside;
@@ -552,6 +552,23 @@ export function movePieceInside(plan: Plan, id: Id): Plan {
     .map((p) => p.parts);
   const next = moveInside(item, homeRoom(plan, item), others);
   return next === item ? plan : { ...plan, items: plan.items.map((i) => (i.id === id ? next : i)) };
+}
+
+/**
+ * One piece turned a quarter (clockwise, as the rotate button turns it) and then moved the least
+ * amount that brings it into its room, as one plan change: "Turn it 90°" on its warning, offered
+ * when it fits its room turned but not as it is (lib/warningFixes.ts).
+ */
+export function turnPieceInside(plan: Plan, id: Id): Plan {
+  const item = plan.items.find((i) => i.id === id);
+  if (!item?.placement || item.hidden) return plan;
+  const rotation = normalizeDegrees(item.placement.rotation + 90);
+  const turned: Item = { ...item, placement: { ...item.placement, rotation } };
+  const others = activePieces(plan)
+    .filter((p) => p.item.id !== id)
+    .map((p) => p.parts);
+  const next = moveInside(turned, homeRoom(plan, item), others);
+  return { ...plan, items: plan.items.map((i) => (i.id === id ? next : i)) };
 }
 
 /**

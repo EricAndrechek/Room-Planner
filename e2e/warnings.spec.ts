@@ -23,24 +23,34 @@ const CHAIR = {
 /** Half out of the right wall. */
 const SHELF = { ...CHAIR, id: 3, label: 'Shelf', x: 11.5, y: 3, width: 1, height: 2 };
 
-async function seed(page: Page, items: object[]) {
+async function seed(
+  page: Page,
+  items: object[],
+  { dims = { width: 12, height: 12 }, doors = [DOOR] }: { dims?: object; doors?: object[] } = {},
+) {
   await page.addInitScript(
-    ({ doors, items }) => {
+    ({ dims, doors, items }) => {
       if (sessionStorage.getItem('seeded')) return;
       localStorage.clear();
-      localStorage.setItem('room-sim-v3-dims', JSON.stringify({ width: 12, height: 12 }));
+      localStorage.setItem('room-sim-v3-dims', JSON.stringify(dims));
       localStorage.setItem('room-sim-v3-doors', JSON.stringify(doors));
       localStorage.setItem('room-sim-v3-windows', '[]');
       localStorage.setItem('room-sim-v3-items', JSON.stringify(items));
       localStorage.setItem('room-sim-v3-mode', 'furniture');
       sessionStorage.setItem('seeded', '1');
     },
-    { doors: [DOOR], items },
+    { dims, doors, items },
   );
   await page.goto('/');
   await page.waitForSelector('html[data-planner-ready]');
   await page.waitForTimeout(700);
   await viewPlan(page);
+  if (isNarrow(page)) {
+    // The sheet has come down and the plan re-fitted to the larger view: a re-fit after a badge
+    // is pressed would pan away the explanation it had brought into view (slower CI runners).
+    await animationsSettled(page);
+    await page.waitForTimeout(300);
+  }
 }
 
 const popover = (page: Page) => page.getByTestId('warning-popover');
@@ -145,4 +155,85 @@ test('phone: tapping a badge shows the explanation above the sheet, and the fix 
   expect(pb.x + pb.width).toBeLessThanOrEqual(vp.width);
   await popover(page).getByRole('button', { name: 'Move it out of the way' }).tap();
   await expect(page.getByTestId('door-block-badge')).toHaveCount(0);
+});
+
+// Usage, 2026-11-28 to 12-11: "Move inside" failed 42 of 99 times, always on a piece bigger than
+// its room. Such a piece now says by how much, and offers what works instead.
+
+/** 6 ft wide, 9'6" long: too long for a room 8 ft long, but it fits turned. */
+const BED = { ...CHAIR, id: 4, label: 'Bed', x: 3, y: 0, width: 6, height: 9.5 };
+/** 13 x 13: too big for a 12 x 8 room either way. */
+const RUG = { ...CHAIR, id: 5, label: 'Rug', x: 0, y: 0, width: 13, height: 13 };
+const SMALL_ROOM = { dims: { width: 12, height: 8 }, doors: [] };
+
+test('a piece too long for its room says by how much, and "Turn it 90°" fits it (undoable)', async ({
+  page,
+}) => {
+  await seed(page, [BED], SMALL_ROOM);
+  const before = await piece(page, 'Bed');
+  await page.getByTestId('warning-badge').click();
+  await expect(popover(page)).toContainText('This piece is partly outside the room.');
+  await expect(popover(page).getByTestId('too-big')).toHaveText(`It is 1'6" longer than the room.`);
+  // No button that cannot work.
+  await expect(popover(page).getByRole('button', { name: 'Move inside' })).toHaveCount(0);
+  const turn = popover(page).getByRole('button', { name: 'Turn it 90°' });
+  await expect(turn).toBeFocused();
+  await turn.click();
+  await expect(page.getByTestId('warning-badge')).toHaveCount(0);
+  await expect(notice(page)).toContainText('Bed turned 90° to fit the room.');
+  await expect.poll(async () => (await piece(page, 'Bed')).rotation).toBe(90);
+
+  await notice(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByTestId('warning-badge')).toHaveCount(1);
+  await expect.poll(() => piece(page, 'Bed')).toEqual(before);
+});
+
+test('a piece too big either way: "Change its size" opens its card at the size that is too big', async ({
+  page,
+}) => {
+  await seed(page, [RUG], SMALL_ROOM);
+  await page.getByTestId('warning-badge').click();
+  await expect(popover(page).getByTestId('too-big')).toHaveText(
+    `It is 1' wider and 5' longer than the room.`,
+  );
+  await expect(popover(page).getByRole('button', { name: 'Turn it 90°' })).toHaveCount(0);
+  await popover(page).getByRole('button', { name: 'Change its size' }).click();
+  await expect(popover(page)).toHaveCount(0);
+  // 5 ft too long against 1 ft too wide: its depth.
+  await expect(page.getByLabel('Depth of Rug')).toBeFocused();
+  // The card says the same, and offers the same.
+  const card = page.getByTestId('furniture-card');
+  await expect(card.getByTestId('card-too-big')).toHaveText(
+    `It is 1' wider and 5' longer than the room.`,
+  );
+  await expect(card.getByRole('button', { name: 'Change its size: Rug' })).toBeVisible();
+});
+
+// Usage: 11 of 25 overlap fixes were undone; the piece whose badge was pressed moved, when it was
+// often the other one that should have. Now both are offered.
+
+const SOFA = { ...CHAIR, id: 6, label: 'Sofa', x: 3, y: 3, width: 6, height: 3 };
+const STOOL = { ...CHAIR, id: 7, label: 'Stool', x: 5, y: 4, width: 2, height: 2 };
+
+test('an overlap offers "Move this one" and "Move the other one"; the other one moves', async ({
+  page,
+}) => {
+  await seed(page, [SOFA, STOOL]);
+  const stool = await piece(page, 'Stool');
+  const sofa = await piece(page, 'Sofa');
+  await page.getByRole('button', { name: /^Stool: Overlapping/ }).click();
+  await expect(popover(page)).toContainText('This piece overlaps another piece.');
+  await expect(popover(page).getByRole('button', { name: 'Move this one' })).toBeFocused();
+  await popover(page).getByRole('button', { name: 'Move the other one (Sofa)' }).click();
+  await expect(popover(page)).toHaveCount(0);
+  await expect(page.getByTestId('warning-badge')).toHaveCount(0);
+  await expect(notice(page)).toContainText('Sofa moved out of the way.');
+  await expect
+    .poll(
+      async () =>
+        (await piece(page, 'Sofa')).x !== sofa.x || (await piece(page, 'Sofa')).y !== sofa.y,
+    )
+    .toBe(true);
+  expect(await piece(page, 'Stool')).toEqual(stool);
+  expect((await piece(page, 'Sofa')).rotation).toBe(sofa.rotation);
 });

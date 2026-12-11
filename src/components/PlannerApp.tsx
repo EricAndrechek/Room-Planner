@@ -9,6 +9,7 @@ import {
 } from '../lib/boot';
 import { hasShareLink } from '../core/share/link';
 import { errorProps, linkSample } from '../lib/diagnostics';
+import { isOwnLink, linkProps } from '../lib/insights';
 import { reportLoadProblems, reportWriteFailures } from '../lib/persist';
 import { createPlanStore, getBrowserStorage } from '../lib/storage';
 import { activateWaitingWorker } from '../lib/swStart';
@@ -65,19 +66,32 @@ function PlannerBoot() {
         if (r.linkFailure) track('share_link_failed', r.linkFailure);
         if (r.shared) {
           window.history.replaceState(window.history.state, '', r.shared.cleanUrl);
-          track('share_link_opened', { legacy: r.shared.legacy, source: r.shared.source });
+          // Its id and form, and whether this device made it (the Share dialog keeps the ids).
+          const own = r.link?.link_id
+            ? { is_own_link: isOwnLink(r.link.link_id, getBrowserStorage()) }
+            : {};
+          track('share_link_opened', {
+            legacy: r.shared.legacy,
+            source: r.shared.source,
+            ...r.link,
+            ...own,
+          });
           if (r.shared.createdProject) track('project_created', { source: 'share_link' });
         }
         setResult(r);
       })
       .catch((err: unknown) => {
         captureError(err, { source: 'boot' });
-        track('share_link_failed', {
-          stage: 'boot',
-          problem: 'error',
-          ...errorProps(err),
-          ...linkSample(window.location.href),
-        });
+        const href = window.location.href;
+        void linkProps(href).then((link) =>
+          track('share_link_failed', {
+            stage: 'boot',
+            problem: 'error',
+            ...link,
+            ...errorProps(err),
+            ...linkSample(href),
+          }),
+        );
         if (!cancelled) setResult({ state: bootFromStorage(store), shared: null });
       });
     return () => {

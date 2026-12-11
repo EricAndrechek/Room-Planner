@@ -16,6 +16,7 @@ import {
   nextCardSeq,
   type CardRef,
 } from '../../hooks/useCardHighlight';
+import { useFloorTap } from '../../hooks/useFloorTap';
 import {
   useFurnitureEditing,
   type DragFrame,
@@ -29,6 +30,8 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useNotice } from '../../hooks/useNotice';
 import { useOpenings } from '../../hooks/useOpenings';
 import { usePanZoom, type ViewInsets } from '../../hooks/usePanZoom';
+import { usePlanSnapshot } from '../../hooks/usePlanSnapshot';
+import { useScreenState } from '../../hooks/useScreenState';
 import { usePointerDrag } from '../../hooks/usePointerDrag';
 import { useProjectActions, type NewPlanStart } from '../../hooks/useProjectActions';
 import { useProjects } from '../../hooks/useProjects';
@@ -37,6 +40,7 @@ import { useRooms } from '../../hooks/useRooms';
 import { useRotationDrag } from '../../hooks/useRotationDrag';
 import { useSelection } from '../../hooks/useSelection';
 import { track } from '../../lib/analytics';
+import { setNothingToLose } from '../../lib/pwa';
 import type { BootState } from '../../lib/boot';
 import { migrateColor } from '../../core/colors';
 import { DESIGN_MODES, PIXELS_PER_UNIT } from '../../lib/constants';
@@ -45,14 +49,7 @@ import { isRectangle, roomBounds } from '../../core/geometry/walls';
 import { floorBounds, roomAt, roomName } from '../../core/floor';
 import type { Point } from '../../core/geometry';
 import { piecesOutside } from '../../core/placement';
-import {
-  movePieceClear,
-  movePieceInside,
-  movePiecesInside,
-  narrowedOpenings,
-  resizeRoom,
-  type PiecePreset,
-} from '../../lib/edits';
+import { movePiecesInside, narrowedOpenings, resizeRoom, type PiecePreset } from '../../lib/edits';
 import {
   doorsOf,
   floorArea,
@@ -94,7 +91,8 @@ import { Sidebar } from './Sidebar';
 import { SnapOverlay } from './SnapOverlay';
 import { SnapToggle } from './SnapToggle';
 import { FloatingZoomControls } from './ZoomControls';
-import { WarningPopover, warningIssues, type WarningFix } from './WarningPopover';
+import { fixChoices, WarningPopover, warningIssues, type WarningFix } from './WarningPopover';
+import { insideFit, warningFix } from '../../lib/warningFixes';
 
 /** Phones: the mode badge covers the top of the plan (px)... */
 const BADGE_INSET = 40;
@@ -257,6 +255,18 @@ export function Planner({ store, initial }: PlannerProps) {
   // Storage full or blocked: the plan stays in this tab only. Said once.
   const [storageFailed, setStorageFailed] = useState(() => store.hasFailed());
   useEffect(() => store.onFailure(() => setStorageFailed(true)), [store]);
+  // Updates (lib/pwa.ts) may reload this page without asking only while that loses nothing: no
+  // undo or redo step (nothing edited since this plan was opened, and no edit under way: a drag or
+  // a name being typed is an uncommitted step, which counts), the plan saved, and storage working
+  // (else the plan lives only in this tab). pwa.ts adds: no dialog open, no text field focused, no
+  // press or drag under way, and in a visible tab no input for 5 s. With something to lose, the
+  // "Update available" toast offers the update instead.
+  const nothingToLose =
+    !history.canUndo && !history.canRedo && projects.saveStatus === 'saved' && !storageFailed;
+  useEffect(() => {
+    setNothingToLose(nothingToLose);
+    return () => setNothingToLose(false);
+  }, [nothingToLose]);
   useEffect(() => {
     if (!storageFailed) return;
     showNotice({
@@ -268,6 +278,19 @@ export function Planner({ store, initial }: PlannerProps) {
   }, [storageFailed, showNotice]);
 
   const isRoomSetup = designMode === DESIGN_MODES.ROOM_SETUP;
+  /** The step's view (analytics): the room, the pieces on the plan, or the ones set aside. */
+  const activeStep = isRoomSetup ? 'room' : furnitureView === 'aside' ? 'set_aside' : 'furniture';
+  // Analytics: the plan in counts and sizes when the page is left after changing it.
+  usePlanSnapshot({
+    plan: doc,
+    projectId: projects.currentProjectId,
+    generation: history.resets,
+    projects: projects.projects.length,
+    unitSystem,
+    mode: designMode,
+    activeStep,
+    sheetDetent: isMobile ? detent : undefined,
+  });
   const warnings = useMemo(() => itemWarnings(plan), [plan]);
   const live = useAnnouncements(plan, warnings, unitSystem, projects.saveStatus);
   const pieces = useMemo(() => snapPieces({ items: plan.items }), [plan.items]);
@@ -654,6 +677,13 @@ export function Planner({ store, initial }: PlannerProps) {
       canvas.focus({ preventScroll: true });
     }
   }, []);
+  /** Escape, or a tap on empty floor (issue #69): nothing selected, no corner either. */
+  const deselect = () => {
+    sel.clearSelection();
+    roomShape.clearCorner();
+    focusCanvas();
+  };
+  useFloorTap(containerRef, deselect);
 
   useKeyboardShortcuts(
     {
@@ -675,11 +705,7 @@ export function Planner({ store, initial }: PlannerProps) {
         requestAnimationFrame(focusCanvas);
         return true;
       },
-      deselect: () => {
-        sel.clearSelection();
-        roomShape.clearCorner();
-        focusCanvas();
-      },
+      deselect,
       nudge: (dirX, dirY, size) => {
         const step = nudgeStep(size, unitSystem);
         const handle = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(
@@ -742,8 +768,23 @@ export function Planner({ store, initial }: PlannerProps) {
     setSelection({ id: item.id, type: 'item' });
     setExplain({ id: item.id, failed: null });
     const kinds = warningIssues(warnings.get(item.id)).map((i) => i.kind);
-    track('warning_explained', { kinds: kinds.join(',') });
+    const offered = fixChoices(plan, item, warnings.get(item.id)).fixes.join(',');
+    track('warning_explained', { kinds: kinds.join(','), offered });
   };
+  // Shown: in view. The visible part of the plan can change just after (phones: the sheet grows
+  // for the piece's actions and the plan fits itself again), which would put the explanation back
+  // under the header; bring it into view again once that settles.
+  const explainEl = useRef<HTMLElement | null>(null);
+  const showExplain = (el: HTMLElement) => {
+    explainEl.current = el;
+    reveal(el);
+  };
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (explainEl.current?.isConnected) reveal(explainEl.current);
+    }, SHEET_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [viewInsets, reveal]);
   const closeExplain = () => {
     const id = explain?.id;
     setExplain(null);
@@ -756,31 +797,38 @@ export function Planner({ store, initial }: PlannerProps) {
       else focusCanvas();
     });
   };
-  /** "Move inside" / "Move it out of the way": one undo step, said, with an Undo offer. */
+  /** "Change its size": the piece's card, with the size field that is too big focused. */
+  const openPieceSize = (id: Id, field: 'width' | 'depth') => {
+    changeDesignMode(DESIGN_MODES.FURNITURE);
+    setFurnitureView('room');
+    expandSheet();
+    revealCard('item', id);
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        `[data-card-id="${id}"] input[data-ph="item-${field}"]`,
+      );
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ block: 'center' });
+      input?.select();
+    });
+  };
+  /** A warning's fix (lib/warningFixes.ts): one undo step, said, with an Undo offer. */
   const fixWarning = (id: Id, fix: WarningFix) => {
-    const item = planRef.current.items.find((i) => i.id === id);
-    if (!item) return;
-    if (item.locked) {
-      setExplain({ id, failed: 'It is locked: unlock it in its card to move it.' });
+    const r = warningFix(planRef.current, id, fix);
+    if (!r) return;
+    track('warning_fixed', r.event);
+    if (r.kind === 'failed') {
+      setExplain({ id, failed: r.failed });
       return;
     }
-    const next =
-      fix === 'inside' ? movePieceInside(planRef.current, id) : movePieceClear(planRef.current, id);
-    if (!next || next === planRef.current) {
-      track('warning_fixed', { fix, ok: false });
-      setExplain({
-        id,
-        failed:
-          fix === 'inside'
-            ? "It can't go further in: it is bigger than the room."
-            : 'No clear spot nearby: make some room, or move it by hand.',
-      });
-      return;
-    }
-    history.apply(() => next);
-    track('warning_fixed', { fix, ok: true });
     setExplain(null);
-    const done = `${pieceName(item)} moved ${fix === 'inside' ? 'inside the room' : 'out of the way'}`;
+    if (r.kind === 'resize') {
+      openPieceSize(id, r.field);
+      return;
+    }
+    const next = r.plan;
+    history.apply(() => next);
+    const done = `${pieceName(r.moved)} ${r.done}`;
     live.announce(done);
     offerUndo('warning-fixed', `${done}.`);
     requestAnimationFrame(focusCanvas);
@@ -799,6 +847,34 @@ export function Planner({ store, initial }: PlannerProps) {
   ) {
     setExplain(null);
   }
+
+  // Analytics: the screen every event happened on (counts and enums, in this page's memory only).
+  const piecesOnPlan = useMemo(() => plan.items.filter((i) => i.placement).length, [plan.items]);
+  useScreenState({
+    activeStep,
+    openDialog: shareOpen
+      ? 'share'
+      : exportOpen
+        ? 'export'
+        : filesOpen
+          ? 'files'
+          : shortcutsOpen
+            ? 'shortcuts'
+            : explain && explainItem
+              ? 'warning'
+              : 'none',
+    sheetDetent: isMobile ? detent : null,
+    selectionType:
+      selection?.type === 'item'
+        ? 'piece'
+        : (selection?.type ?? (roomShape.selectedCorner !== null ? 'corner' : 'none')),
+    rooms: plan.rooms.length,
+    pieces: piecesOnPlan,
+    warnings,
+    moving: history.dirty || !!dragFrame || !!rotateFrame,
+    firstVisit: initial.firstVisit,
+    storage,
+  });
 
   /** The selection bar's and the sheet row's actions. */
   const runPieceAction = (id: Id, action: PieceAction, input: SetAsideInput) => {
@@ -1223,6 +1299,7 @@ export function Planner({ store, initial }: PlannerProps) {
                 furniture.duplicateItem(id);
               }}
               onFixWarning={fixWarning}
+              insideFitOf={(item) => insideFit(plan, item)}
               onToggleColorPicker={sel.toggleColorPicker}
               onCloseColorPicker={sel.closeColorPicker}
               highlight={latestCard(
@@ -1285,10 +1362,12 @@ export function Planner({ store, initial }: PlannerProps) {
                     key={explain.id}
                     item={explainItem}
                     warning={warnings.get(explain.id)}
+                    plan={plan}
+                    unitSystem={unitSystem}
                     failed={explain.failed}
                     onFix={(fix) => fixWarning(explain.id, fix)}
                     onClose={closeExplain}
-                    onShown={reveal}
+                    onShown={showExplain}
                   />
                 ) : (
                   selectionActions &&
@@ -1364,6 +1443,7 @@ export function Planner({ store, initial }: PlannerProps) {
           isOpen={shareOpen}
           onClose={() => setShareOpen(false)}
           plan={doc}
+          projects={projects.projects.length}
           onImport={projectActions.importConfig}
           showQr={!isMobile}
         />
@@ -1374,6 +1454,7 @@ export function Planner({ store, initial }: PlannerProps) {
           plan={plan}
           unitSystem={unitSystem}
           projectName={projectName}
+          projects={projects.projects.length}
         />
 
         <FileBrowserModal

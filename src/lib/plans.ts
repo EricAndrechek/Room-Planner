@@ -20,7 +20,7 @@ import {
 } from '../core/geometry/walls';
 import type { Unit } from '../core/schema';
 import { FEET_PER_METER } from '../core/units';
-import { compact } from '../core/share/compact';
+import { planContent } from '../core/summary';
 import type { SnapCandidates, SnapPiece } from '../core/snapping';
 import { roomSnapLines } from '../core/geometry/corners';
 import { floorBounds, roomAt } from '../core/floor';
@@ -415,12 +415,8 @@ export const withDoc = (plan: Plan, name: string, unitSystem: UnitSystem): Plan 
   settings: { ...plan.settings, unitSystem },
 });
 
-/**
- * What a plan draws, for "is this the same plan?": the compact share form of its rooms and pieces
- * (name and units left out, lengths rounded as links round them, so a plan opened from a link
- * matches the plan the link was made from).
- */
-export const planContent = (plan: Plan): string => JSON.stringify(compact(plan).slice(4));
+/** What a plan draws, for "is this the same plan?" (core/summary.ts). */
+export { planContent };
 
 export const samePlan = (a: Plan, b: Plan): boolean => planContent(a) === planContent(b);
 

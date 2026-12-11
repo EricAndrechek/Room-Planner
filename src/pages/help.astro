@@ -175,8 +175,9 @@ const sections = [
         <code>3.5m</code>, <code>1m 20cm</code> or <code>350cm</code>. Feet and inches can be typed
         however you write them: <code>11'7</code>, <code>11' 7"</code>, <code>11ft 7in</code>,{' '}
         <code>11-7</code> or just <code>11 7</code>, and halves as <code>11 1/2'</code> or{' '}
-        <code>11.5'</code>; a comma works as the decimal point (<code>2,5 m</code>). A plain number
-        uses the current display unit. Press Enter or click away to apply.
+        <code>11.5'</code>; a comma works as the decimal point (<code>2,5 m</code>), and with both,
+        the last one is (<code>1.234,5</code>). A plain number uses the current display unit. Press
+        Enter or click away to apply.
       </p>
       <p>
         If a number doesn't fit, the field says why and keeps the old value. When it looks like a
@@ -391,10 +392,14 @@ const sections = [
       </p>
       <p>
         Tap or click a badge to see what it means in one sentence, with the fix right there:{' '}
-        <strong>Move inside</strong> brings a piece that sticks out back into its room, and{' '}
+        <strong>Move inside</strong> brings a piece that sticks out back into its room. A piece too
+        big for its room says by how much, and offers <strong>Turn it 90°</strong> when it fits
+        turned, else <strong>Change its size</strong>, which opens its size on its card.{' '}
         <strong>Move it out of the way</strong> moves it to the nearest spot where it blocks no door
-        and overlaps nothing, keeping its turn. Each is one step you can undo. The same buttons are
-        on the piece's card in the list.
+        and overlaps nothing, keeping its turn; when two pieces overlap you pick which one moves,{' '}
+        <strong>Move this one</strong> or <strong>Move the other one</strong> (a locked piece is
+        never moved). Each is one step you can undo. The piece's card in the list offers its fix
+        too.
       </p>
     </section>
 
@@ -511,12 +516,15 @@ const sections = [
         </li>
         <li>
           <strong>Offline:</strong> the planner, this help page and your floor plans all work
-          without internet. Share links also open offline once the app has been visited.
+          without internet. Other pages, such as the FAQ and the guides, work offline once you have
+          opened them. Share links also open offline once the app has been visited.
         </li>
         <li>
-          <strong>Updates:</strong> a new version downloads in the background and is used the next
-          time you open the planner. If one arrives while you work, a notice at the bottom of the
-          planner offers <em>Reload</em>. Your plans save automatically, so reloading is safe.
+          <strong>Updates:</strong> a new version downloads in the background and is used as soon as
+          that can't cost you anything: when you open the planner, when you switch away from it, or
+          after a few seconds without touching it, as long as there is nothing to undo. If you have
+          changes you could still undo, a notice at the bottom of the planner offers
+          <em>Reload</em> instead. Your plans save automatically, so reloading is safe.
         </li>
         <li>
           <strong>Keeping your plans safe:</strong> the app asks your browser to protect its storage

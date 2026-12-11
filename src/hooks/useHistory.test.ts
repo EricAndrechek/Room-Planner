@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyReducer, initHistory } from './useHistory';
+import { historyReducer, initHistory, isDirty } from './useHistory';
 
 type S = { n: number };
 const reduce = historyReducer<S>(3);
@@ -37,6 +37,22 @@ describe('history reducer', () => {
     expect(h.stack.map((s) => s.n)).toEqual([0, 3]);
     h = reduce(h, { type: 'commit' }); // unchanged -> no extra step
     expect(h.stack).toHaveLength(2);
+  });
+
+  it('is dirty while a drag or an edit is in progress, until it is committed or undone', () => {
+    let h = initHistory<S>({ n: 0 });
+    expect(isDirty(h)).toBe(false);
+    h = reduce(h, set(1, false)); // a drag's frame
+    h = reduce(h, set(2, false));
+    expect(isDirty(h)).toBe(true);
+    h = reduce(h, { type: 'commit' }); // the drag ends
+    expect(isDirty(h)).toBe(false);
+    h = reduce(h, set(3)); // a committed change is never dirty
+    expect(isDirty(h)).toBe(false);
+    h = reduce(h, set(4, false));
+    h = reduce(h, { type: 'undo' }); // undo drops the transient edit
+    expect(isDirty(h)).toBe(false);
+    expect(h.present.n).toBe(3);
   });
 
   it('undo discards uncommitted edits first', () => {

@@ -8,6 +8,7 @@ import type { Frame, PiecePatch } from '../../lib/plans';
 import type { Id, Item, Selection, UnitSystem } from '../../types';
 import { FurnitureCard } from './FurnitureCard';
 import { StepBody, StepHeader } from './StepHeader';
+import type { InsideFit } from '../../lib/warningFixes';
 import type { WarningFix } from './WarningPopover';
 import { Tooltip } from './Tooltip';
 
@@ -157,6 +158,8 @@ interface FurniturePanelProps {
   onDuplicateItem: (id: Id) => void;
   /** A warning's fix, from its row on the card ("Move inside", "Move it out of the way"). */
   onFixWarning?: (id: Id, fix: WarningFix) => void;
+  /** What brings a piece outside its room back in (asked only for a piece flagged outside). */
+  insideFitOf?: (item: Item) => InsideFit | null;
   onToggleColorPicker: (id: Id) => void;
   onCloseColorPicker: () => void;
   /** The piece just added: its card is scrolled into view and briefly highlighted. */
@@ -425,6 +428,11 @@ export function FurniturePanel(props: FurniturePanelProps) {
                             onRotate={props.onRotateItem}
                             onDuplicate={props.onDuplicateItem}
                             onFixWarning={props.onFixWarning}
+                            insideFit={
+                              props.warnings.get(item.id)?.outOfBounds
+                                ? props.insideFitOf?.(item)
+                                : undefined
+                            }
                             onToggleColorPicker={props.onToggleColorPicker}
                             onCloseColorPicker={props.onCloseColorPicker}
                           />

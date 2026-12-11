@@ -8,6 +8,7 @@ import { detectVersion } from '../core/version';
 import type { Plan, Project, SaveStatus } from '../types';
 import type { AnalyticsProps } from './analytics';
 import { linkSample, readFailureProps } from './diagnostics';
+import { linkProps, safeLinkFacts, type LinkProps } from './insights';
 import { newerPlanVersion } from './planVersion';
 import { editablePlan, withDoc } from './plans';
 import { SHARED_PROJECT_NAME, createProject, findDuplicateProject, findProject } from './projects';
@@ -44,10 +45,16 @@ export interface BootResult {
   shared: SharedBootInfo | null;
   linkProblem?: LinkProblem;
   /**
-   * The URL carried a link that was not opened: why, and a capped sample of the link, for
-   * analytics (`share_link_failed`, lib/diagnostics.ts). Only set when a link failed.
+   * The URL carried a link that was not opened: why, its id and form, and a capped sample of the
+   * link, for analytics (`share_link_failed`, lib/diagnostics.ts). Only set when a link failed.
    */
   linkFailure?: AnalyticsProps;
+  /**
+   * The URL's link, as analytics names it (lib/insights.ts): its id, form and lengths, and once
+   * its plan is read, the plan's compact JSON length, format version and name length. Never the
+   * link or the name.
+   */
+  link?: Partial<LinkProps>;
 }
 
 /** Load (and on the first boot, migrate) everything from storage. */
@@ -168,6 +175,7 @@ export const boot = async (
   const fromStorage = storageProblem(state);
   const payload = await readSharePayload(href);
   if (payload.status === 'none') return { state, shared: null, linkProblem: fromStorage };
+  const link = await linkProps(href);
   // What a failed link reports: the stage it failed at, why, and the link itself (capped).
   const source =
     'source' in payload && payload.source
@@ -178,6 +186,7 @@ export const boot = async (
   const failure = (stage: 'decode' | 'read', why: AnalyticsProps): AnalyticsProps => ({
     stage,
     source,
+    ...link,
     ...why,
     ...linkSample(href),
   });
@@ -188,6 +197,7 @@ export const boot = async (
       shared: null,
       linkProblem: fromStorage,
       linkFailure: failure('decode', { problem: 'no_decompression' }),
+      link,
     };
   }
   if (payload.status === 'damaged') {
@@ -196,10 +206,13 @@ export const boot = async (
       shared: null,
       linkProblem: { kind: 'damaged' },
       linkFailure: failure('decode', { problem: 'damaged' }),
+      link,
     };
   }
   const read = readSharedPlan(payload.data);
   if (!read.ok) {
+    const version = detectVersion(payload.data);
+    const linkRead = version === null ? link : { ...link, plan_version: version };
     const linkProblem: LinkProblem =
       read.problem === 'newer'
         ? { kind: 'newer', version: read.version, where: 'link' }
@@ -210,7 +223,8 @@ export const boot = async (
       state,
       shared: null,
       linkProblem,
-      linkFailure: failure('read', readFailureProps(read, payload.data)),
+      linkFailure: { ...failure('read', readFailureProps(read, payload.data)), ...linkRead },
+      link: linkRead,
     };
   }
   const applied = applySharedLink(state, read, store, now);
@@ -223,5 +237,6 @@ export const boot = async (
       cleanUrl: stripShareLink(href),
     },
     linkProblem: fromStorage,
+    link: link.link_id ? { ...link, ...safeLinkFacts(read.plan, payload.data) } : link,
   };
 };

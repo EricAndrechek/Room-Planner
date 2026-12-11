@@ -108,6 +108,6 @@
   Access-Control-Allow-Origin: *
 
 # The Markdown twins and the other discovery files (/.well-known/api-catalog, ai-catalog.json,
-# ard.json, mcp/server-card.json, agent-skills/, poppy.json, security.txt, /search-index.json) are
-# appended to dist/_headers by scripts/llms-full.mjs; the pages' Link headers come from the Worker
-# (worker/index.ts).
+# ard.json, mcp/server-card.json, mcp.json, agents.json, agent-skills/, poppy.json, security.txt,
+# /search-index.json) get their rules appended to dist/_headers by scripts/llms-full.mjs; the pages'
+# Link headers come from the Worker (worker/index.ts).

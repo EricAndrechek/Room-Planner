@@ -37,12 +37,17 @@ export const FEATURES = [
 export const MCP_PATH = 'mcp';
 
 /**
- * What the MCP server does with a plan (docs/design/plan-format.md, section 7): one wording for
- * /agents/, the help page, the privacy page and llms.txt. It must say exactly what
- * worker/analytics.ts sends: change them together.
+ * What the MCP server does with a plan (docs/design/plan-format.md, section 7). The privacy page
+ * follows it with what the server's analytics record (worker/analytics.ts): change them together.
  */
-export const MCP_PRIVACY =
-  "The MCP server processes each plan in memory to answer the request and then discards it. It has no accounts and no database. For usage analytics it sends PostHog the tool name, whether the call worked, the plan's size and issue counts, the client app's name, the request's headers (such as the user agent and language, never credentials), its IP address and Cloudflare's location and network data for it, like the website's own analytics. A call that works records no plan content, names or links. A call that fails also records what failed, so the server can be fixed: which fields were wrong, the values received in them, and the input itself (the plan or link the assistant sent), cut to 2,000 characters. A plan link it returns holds the whole plan in the part of the URL after #, which a browser does not send to the server when the link is opened.";
+export const MCP_HANDLING =
+  'The MCP server processes each plan in memory to answer the request and then discards it. It has no accounts and no database. A plan link it returns holds the whole plan in the part of the URL after #, which a browser does not send to the server when the link is opened.';
+
+/**
+ * The same, for the pages assistants and their users read (/agents/, the help page, llms.txt): one
+ * sentence on analytics, whose detail is on the privacy page.
+ */
+export const MCP_PRIVACY = `${MCP_HANDLING} It keeps usage analytics, described in the privacy policy.`;
 
 /**
  * Readable plan links (`#p=`, src/core/share/readable.ts; docs/design/plan-format.md, section 5):
