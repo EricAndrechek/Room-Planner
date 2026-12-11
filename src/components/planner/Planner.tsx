@@ -743,6 +743,20 @@ export function Planner({ store, initial }: PlannerProps) {
     const offered = fixChoices(plan, item, warnings.get(item.id)).fixes.join(',');
     track('warning_explained', { kinds: kinds.join(','), offered });
   };
+  // Shown: in view. The visible part of the plan can change just after (phones: the sheet grows
+  // for the piece's actions and the plan fits itself again), which would put the explanation back
+  // under the header; bring it into view again once that settles.
+  const explainEl = useRef<HTMLElement | null>(null);
+  const showExplain = (el: HTMLElement) => {
+    explainEl.current = el;
+    reveal(el);
+  };
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (explainEl.current?.isConnected) reveal(explainEl.current);
+    }, SHEET_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [viewInsets, reveal]);
   const closeExplain = () => {
     const id = explain?.id;
     setExplain(null);
@@ -1297,7 +1311,7 @@ export function Planner({ store, initial }: PlannerProps) {
                     failed={explain.failed}
                     onFix={(fix) => fixWarning(explain.id, fix)}
                     onClose={closeExplain}
-                    onShown={reveal}
+                    onShown={showExplain}
                   />
                 ) : (
                   selectionActions &&
