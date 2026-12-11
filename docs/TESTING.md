@@ -8,6 +8,7 @@
 | `.github/workflows/cross-browser.yml`                                  | Playwright `webkit`, `firefox`, `mobile-safari`, `mobile-chrome`                             | no (advisory) |
 | cross-browser on `pull_request`, daily `schedule`, `workflow_dispatch` | the checked-out ref, built and served on the runner (never Cloudflare)                       |               |
 | `.github/workflows/prod-smoke.yml`                                     | daily + manual: fewer than 20 curl requests against production (home, agents, MCP, API, 404) | no            |
+| `.github/workflows/speed-weekly.yml`                                   | Mondays + manual: Lighthouse (3 mobile + 3 desktop loads of production) against budgets      | no            |
 
 **Full suites never run against Cloudflare.** The Worker is on Workers Free (100k requests a day,
 account-wide; every `run_worker_first` route counts, `*.workers.dev` previews included), and one full
