@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer } from 'react';
+import { useCallback, useMemo, useReducer, useState } from 'react';
 import { MAX_HISTORY } from '../lib/constants';
 
 /**
@@ -20,6 +20,10 @@ type Action<T> =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'reset'; value: T };
+
+/** Whether `present` has changes not yet committed as an undo step. */
+export const isDirty = <T>(state: HistoryState<T>): boolean =>
+  state.present !== state.stack[state.index];
 
 const push = <T>(state: HistoryState<T>, value: T, limit: number): HistoryState<T> => {
   if (state.stack[state.index] === value) return { ...state, present: value };
@@ -73,6 +77,10 @@ export interface History<T> {
   redo: () => void;
   /** Replace the document and clear history (opening another project). */
   reset: (value: T) => void;
+  /** How many times `reset` has replaced the document (analytics: usePlanSnapshot). */
+  resets: number;
+  /** The document has changes not yet recorded as an undo step: a drag or an edit in progress. */
+  dirty: boolean;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -94,9 +102,13 @@ export function useHistory<T>(initial: T | (() => T), limit = MAX_HISTORY): Hist
   const commit = useCallback(() => dispatch({ type: 'commit' }), []);
   const undo = useCallback(() => dispatch({ type: 'undo' }), []);
   const redo = useCallback(() => dispatch({ type: 'redo' }), []);
-  const reset = useCallback((value: T) => dispatch({ type: 'reset', value }), []);
+  const [resets, setResets] = useState(0);
+  const reset = useCallback((value: T) => {
+    dispatch({ type: 'reset', value });
+    setResets((n) => n + 1);
+  }, []);
 
-  const dirty = state.present !== state.stack[state.index];
+  const dirty = isDirty(state);
   return {
     present: state.present,
     set,
@@ -105,6 +117,8 @@ export function useHistory<T>(initial: T | (() => T), limit = MAX_HISTORY): Hist
     undo,
     redo,
     reset,
+    resets,
+    dirty,
     canUndo: state.index > 0 || dirty,
     canRedo: !dirty && state.index < state.stack.length - 1,
   };

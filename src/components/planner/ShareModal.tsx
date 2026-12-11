@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Mail, MonitorSmartphone, Share, Upload } from 'lucide-react';
-import { captureError, track, type AnalyticsProps } from '../../lib/analytics';
+import { analyticsAllowed, captureError, track, type AnalyticsProps } from '../../lib/analytics';
 import { copyText } from '../../lib/browser';
+import { linkProps, planProps, rememberCreatedLink, type LinkProps } from '../../lib/insights';
+import { getBrowserStorage } from '../../lib/storage';
 import { readSharedPlan } from '../../lib/boot';
 import {
   errorProps,
@@ -23,6 +25,8 @@ interface ShareModalProps {
   onClose: () => void;
   /** The current plan, with its name and display units. */
   plan: Plan;
+  /** Plans saved on this device (analytics). */
+  projects?: number;
   /** Load a pasted plan (it replaces the working one). */
   onImport: (plan: ImportedPlan) => void;
   /** Wide screen (not the phone layout): offer a QR code a phone can scan off the screen. */
@@ -64,8 +68,13 @@ function QrCode({ code }: { code: QrMatrix }) {
 }
 
 /** Share link + JSON export/import. */
-export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareModalProps) {
-  const [shareUrl, setShareUrl] = useState<{ for: Plan; url: string } | null>(null);
+export function ShareModal({ isOpen, onClose, plan, projects, onImport, showQr }: ShareModalProps) {
+  const [shareUrl, setShareUrl] = useState<{
+    for: Plan;
+    url: string;
+    /** The link's id, form and lengths and its plan's (analytics), never the link. */
+    link: Partial<LinkProps>;
+  } | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<'url' | 'json' | null>(null);
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
@@ -86,11 +95,26 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
     buildPlanUrl(window.location.href, plan)
       .then((url) => {
         if (cancelled) return;
-        setShareUrl({ for: plan, url });
-        if (!trackedThisOpen.current) {
-          trackedThisOpen.current = true;
-          track('share_link_created', { compressed: url.includes('#s=') });
-        }
+        setShareUrl({ for: plan, url, link: {} });
+        // The link is shown at once; its id and lengths (analytics) follow. They never reject: a
+        // failure only leaves them out.
+        void linkProps(url, plan).then((link) => {
+          if (cancelled) return;
+          setShareUrl({ for: plan, url, link });
+          if (link.link_id && analyticsAllowed()) {
+            rememberCreatedLink(link.link_id, getBrowserStorage());
+          }
+          if (!trackedThisOpen.current) {
+            trackedThisOpen.current = true;
+            // The dialog was opened and its link made; the handoff_* events are the sends.
+            track('share_dialog_opened', {
+              compressed: url.includes('#s='),
+              origin: 'app',
+              ...link,
+              ...planProps(plan, { projects }),
+            });
+          }
+        });
       })
       .catch((err: unknown) => {
         captureError(err, { source: 'share_link' });
@@ -100,9 +124,14 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
     return () => {
       cancelled = true;
     };
-  }, [isOpen, plan]);
+  }, [isOpen, plan, projects]);
 
   const url = shareUrl?.for === plan ? shareUrl.url : '';
+  /** What a hand-off event says: the link's id and the plan in counts and sizes. */
+  const handoffProps = (): AnalyticsProps => ({
+    ...(shareUrl?.for === plan ? shareUrl.link : {}),
+    ...planProps(plan, { projects }),
+  });
   const shareable = !!url && canShareLink(url);
 
   // The QR code (wide screens only), generated lazily once the link is ready; null: too long.
@@ -117,7 +146,7 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
         setQr({ for: url, code });
         if (code && !qrTracked.current) {
           qrTracked.current = true;
-          track('handoff_qr_shown');
+          track('handoff_qr_shown', handoffProps());
         }
       })
       .catch((err: unknown) => {
@@ -127,6 +156,8 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
     return () => {
       cancelled = true;
     };
+    // `handoffProps` only labels the event: the code depends on the link alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, showQr, url]);
   useEffect(() => {
     if (!isOpen) qrTracked.current = false;
@@ -141,7 +172,7 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
     : undefined;
 
   const shareLink = async () => {
-    track('handoff_share');
+    track('handoff_share', handoffProps());
     try {
       await navigator.share({ title: `Room Planner: ${planName}`, url });
     } catch (err) {
@@ -157,8 +188,9 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
       await copyText(text);
       setCopyFeedback(type);
       setTimeout(() => setCopyFeedback(null), 2000);
-      if (type === 'json') track('export_json', { kind: 'layout' });
-      else track('handoff_copy');
+      if (type === 'json')
+        track('export_json', { kind: 'layout', ...planProps(plan, { projects }) });
+      else track('handoff_copy', handoffProps());
     } catch (err) {
       console.error('Failed to copy:', err);
       track('export_failed', exportFailureProps(type === 'json' ? 'copy_json' : 'copy_link', err));
@@ -256,7 +288,7 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
             <a
               href={mailto}
               aria-disabled={!url || undefined}
-              onClick={() => url && track('handoff_email')}
+              onClick={() => url && track('handoff_email', handoffProps())}
               className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-medium transition-colors"
             >
               <Mail className="w-4 h-4" aria-hidden="true" /> Email it to me

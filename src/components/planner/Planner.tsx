@@ -29,6 +29,8 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useNotice } from '../../hooks/useNotice';
 import { useOpenings } from '../../hooks/useOpenings';
 import { usePanZoom, type ViewInsets } from '../../hooks/usePanZoom';
+import { usePlanSnapshot } from '../../hooks/usePlanSnapshot';
+import { useScreenState } from '../../hooks/useScreenState';
 import { usePointerDrag } from '../../hooks/usePointerDrag';
 import { useProjectActions, type NewPlanStart } from '../../hooks/useProjectActions';
 import { useProjects } from '../../hooks/useProjects';
@@ -268,6 +270,19 @@ export function Planner({ store, initial }: PlannerProps) {
   }, [storageFailed, showNotice]);
 
   const isRoomSetup = designMode === DESIGN_MODES.ROOM_SETUP;
+  /** The step's view (analytics): the room, the pieces on the plan, or the ones set aside. */
+  const activeStep = isRoomSetup ? 'room' : furnitureView === 'aside' ? 'set_aside' : 'furniture';
+  // Analytics: the plan in counts and sizes when the page is left after changing it.
+  usePlanSnapshot({
+    plan: doc,
+    projectId: projects.currentProjectId,
+    generation: history.resets,
+    projects: projects.projects.length,
+    unitSystem,
+    mode: designMode,
+    activeStep,
+    sheetDetent: isMobile ? detent : undefined,
+  });
   const warnings = useMemo(() => itemWarnings(plan), [plan]);
   const live = useAnnouncements(plan, warnings, unitSystem, projects.saveStatus);
   const pieces = useMemo(() => snapPieces({ items: plan.items }), [plan.items]);
@@ -799,6 +814,34 @@ export function Planner({ store, initial }: PlannerProps) {
   ) {
     setExplain(null);
   }
+
+  // Analytics: the screen every event happened on (counts and enums, in this page's memory only).
+  const piecesOnPlan = useMemo(() => plan.items.filter((i) => i.placement).length, [plan.items]);
+  useScreenState({
+    activeStep,
+    openDialog: shareOpen
+      ? 'share'
+      : exportOpen
+        ? 'export'
+        : filesOpen
+          ? 'files'
+          : shortcutsOpen
+            ? 'shortcuts'
+            : explain && explainItem
+              ? 'warning'
+              : 'none',
+    sheetDetent: isMobile ? detent : null,
+    selectionType:
+      selection?.type === 'item'
+        ? 'piece'
+        : (selection?.type ?? (roomShape.selectedCorner !== null ? 'corner' : 'none')),
+    rooms: plan.rooms.length,
+    pieces: piecesOnPlan,
+    warnings,
+    moving: history.dirty || !!dragFrame || !!rotateFrame,
+    firstVisit: initial.firstVisit,
+    storage,
+  });
 
   /** The selection bar's and the sheet row's actions. */
   const runPieceAction = (id: Id, action: PieceAction, input: SetAsideInput) => {
@@ -1364,6 +1407,7 @@ export function Planner({ store, initial }: PlannerProps) {
           isOpen={shareOpen}
           onClose={() => setShareOpen(false)}
           plan={doc}
+          projects={projects.projects.length}
           onImport={projectActions.importConfig}
           showQr={!isMobile}
         />
@@ -1374,6 +1418,7 @@ export function Planner({ store, initial }: PlannerProps) {
           plan={plan}
           unitSystem={unitSystem}
           projectName={projectName}
+          projects={projects.projects.length}
         />
 
         <FileBrowserModal

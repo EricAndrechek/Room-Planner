@@ -179,6 +179,16 @@ describe('a share link at start-up', () => {
     const result = await boot(href, fresh(), NOW);
     expect(result.shared).not.toBeNull();
     expect(result.linkFailure).toBeUndefined();
+    // Only lengths and the format version: no name, no plan.
+    expect(result.link).toMatchObject({
+      link_kind: 's',
+      link_length: href.length,
+      payload_length: new URL(href).hash.length - '#s='.length,
+      plan_version: 4,
+      name_length: 'Secret Plan Name'.length,
+    });
+    expect(result.link!.plan_json_length).toBeGreaterThan(0);
+    expect(JSON.stringify(result.link)).not.toContain('Secret');
   });
 
   it('a damaged one reports where it failed and the link itself, capped', async () => {
@@ -189,7 +199,10 @@ describe('a share link at start-up', () => {
       stage: 'decode',
       source: 'share',
       problem: 'damaged',
+      link_id: expect.stringMatching(/^[0-9a-f]{12}$/),
+      link_kind: 's',
       link_length: href.length,
+      payload_length: 5000,
       link_sample: `#s=${'A'.repeat(MAX_SAMPLE - 3)}`,
     });
   });
@@ -220,7 +233,12 @@ describe('a share link at start-up', () => {
 
   it('one from a newer Room Planner reports its version', async () => {
     const result = await boot(plainLink('{"version":9,"rooms":[]}'), fresh(), NOW);
-    expect(result.linkFailure).toMatchObject({ stage: 'read', problem: 'newer', version: 9 });
+    expect(result.linkFailure).toMatchObject({
+      stage: 'read',
+      problem: 'newer',
+      version: 9,
+      plan_version: 9,
+    });
   });
 });
 
