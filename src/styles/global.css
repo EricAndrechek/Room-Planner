@@ -162,13 +162,15 @@ summary:focus-visible {
 /*
  * Toasts (PwaNotices). Below md the editor is a bottom sheet with the zoom pill and Snap chip riding
  * on it: the planner sets --toast-bottom so toasts stack above them instead of covering them (over
- * the sheet when it is at full height). From md up toasts sit at the bottom.
+ * the sheet when it is at full height). From md up toasts sit at the bottom. The dock is lifted
+ * with a transform, not padding: it follows the sheet without shifting the page's layout (CLS).
  */
 .toast-dock {
-  padding-bottom: var(--toast-bottom, calc(6rem + env(safe-area-inset-bottom)));
+  transform: translateY(calc(-1 * var(--toast-bottom, calc(6rem + env(safe-area-inset-bottom)))));
 }
 @media (min-width: 48rem) {
   .toast-dock {
+    transform: none;
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
 }
