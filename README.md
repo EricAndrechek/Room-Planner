@@ -43,9 +43,12 @@ A powerful, intuitive tool for planning room layouts with furniture, doors, and 
 
 ### 📴 Offline & Install
 
-- **Works Offline** - After the first visit the whole app is cached by a service worker
+- **Works Offline** - After the first visit the planner and the help page are cached by a service
+  worker; the other pages (FAQ, guides) are kept once opened
 - **Installable** - Add Room Planner to your home screen or desktop as a standalone app
-- **Update Prompts** - A small notice appears when a new version is ready
+- **Quiet Updates** - A new version applies by itself as soon as that loses nothing (at start, in
+  the background, or after a few idle seconds with no edits to undo); a small notice offers Reload
+  only when there are edits to undo
 
 ### 🔒 Privacy
 

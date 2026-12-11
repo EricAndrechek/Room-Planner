@@ -88,7 +88,9 @@ export function Sidebar({
       ref={s?.sheetRef}
       className={
         s
-          ? 'fixed inset-x-0 bottom-0 z-[45] flex flex-col bg-white rounded-t-2xl border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.16)] pb-[env(safe-area-inset-bottom)] transition-[height] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]'
+          ? // Hangs below the screen (top-full) and is lifted into view by useBottomSheet's
+            // transform: moving it never shifts the page's layout (CLS).
+            'fixed inset-x-0 top-full z-[45] flex flex-col bg-white rounded-t-2xl border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.16)] pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] will-change-transform'
           : 'relative z-[45] w-80 bg-white border-r border-slate-200 overflow-y-auto overflow-x-hidden transition-all duration-300 flex flex-col'
       }
       role={s ? 'region' : undefined}

@@ -24,8 +24,8 @@ interface PwaNoticesProps {
 }
 
 /**
- * Bottom toasts: app notices, "Update available" and the one-time "Ready to work offline" (not on
- * a first visit). On
+ * Bottom toasts: app notices, "Update available" (only when applying it would lose something, see
+ * lib/pwa.ts) and the one-time "Ready to work offline" (not on a first visit). On
  * narrow screens they float above the bottom controls so they never cover them.
  */
 export function PwaNotices({ notice, onDismissNotice, firstVisit = false }: PwaNoticesProps = {}) {
@@ -75,7 +75,7 @@ export function PwaNotices({ notice, onDismissNotice, firstVisit = false }: PwaN
             <>
               <RefreshCw className="w-4 h-4 shrink-0 text-indigo-300" aria-hidden="true" />
               <p className="text-sm flex-1">Update available</p>
-              <button type="button" onClick={applyUpdate} className={TOAST_ACTION}>
+              <button type="button" onClick={() => applyUpdate('toast')} className={TOAST_ACTION}>
                 Reload
               </button>
               <button

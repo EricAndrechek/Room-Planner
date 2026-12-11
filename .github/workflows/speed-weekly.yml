@@ -1,0 +1,83 @@
+name: Speed (weekly)
+
+# Lighthouse lab runs of the live home page once a week, mobile and desktop, three runs each; the
+# median of each metric is checked against the budgets below. Fails only when a budget is broken
+# and says which: a failed run is the alert (no issues, comments or messages). Six page loads a
+# week, next to nothing on Workers Free (see prod-smoke.yml).
+# Not PageSpeed Insights: its keyless API answers 429 (no shared quota). A lab load only sees the
+# shifts of start-up; CLS while the planner is used is guarded on every PR by
+# e2e/layout-shift.spec.ts.
+on:
+  schedule:
+    - cron: '40 6 * * 1' # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-24.04 # ships Google Chrome, which Lighthouse finds on its own
+    timeout-minutes: 15
+    env:
+      SITE: https://room-planner.andrechek.com/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Lighthouse ${{ env.SITE }}
+        run: |
+          for run in 1 2 3; do
+            for ff in mobile desktop; do
+              args=()
+              if [ "$ff" = desktop ]; then args=(--preset=desktop); fi
+              pnpm dlx lighthouse@13.8.0 "$SITE" "${args[@]}" --only-categories=performance \
+                --output=json --output-path="lh-$ff-$run.json" --quiet \
+                --chrome-flags='--headless=new --no-sandbox' ||
+                echo "::warning::lighthouse $ff run $run failed"
+            done
+          done
+
+      - name: Check budgets
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          // Budgets (mobile and desktop alike). Production on 2026-12-11, Lighthouse 13.8 (fast
+          // host): mobile score 1.00, LCP 0.93 s, TBT 61 ms, CLS 0.03; desktop 1.00, 0.26 s, 0, 0.
+          // Runners are slower, so these leave room: a break is a real regression.
+          const budgets = [
+            ['performance score', (r) => r.categories.performance.score, (v) => v >= 0.85, '>= 0.85', (v) => v.toFixed(2)],
+            ['LCP', (r) => r.audits['largest-contentful-paint'].numericValue, (v) => v <= 2500, '<= 2.5 s', (v) => `${(v / 1000).toFixed(2)} s`],
+            ['TBT', (r) => r.audits['total-blocking-time'].numericValue, (v) => v <= 600, '<= 600 ms', (v) => `${Math.round(v)} ms`],
+            ['CLS', (r) => r.audits['cumulative-layout-shift'].numericValue, (v) => v <= 0.1, '<= 0.1', (v) => v.toFixed(3)],
+          ];
+          const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+          const lines = ['| | ' + budgets.map(([n]) => n).join(' | ') + ' |', '|---|---|---|---|---|'];
+          const broken = [];
+          for (const ff of ['mobile', 'desktop']) {
+            const runs = [1, 2, 3]
+              .map((i) => `lh-${ff}-${i}.json`)
+              .filter((f) => fs.existsSync(f))
+              .map((f) => JSON.parse(fs.readFileSync(f, 'utf8')))
+              .filter((r) => !r.runtimeError && r.categories.performance.score !== null);
+            if (runs.length < 2) {
+              broken.push(`${ff}: only ${runs.length} of 3 Lighthouse runs worked`);
+              continue;
+            }
+            const row = budgets.map(([name, get, ok, limit, fmt]) => {
+              const v = median(runs.map(get));
+              if (!ok(v)) broken.push(`${ff} ${name} ${fmt(v)} (budget ${limit})`);
+              return fmt(v);
+            });
+            lines.push(`| ${ff} | ${row.join(' | ')} |`);
+          }
+          const summary = [`Medians of 3 runs, ${process.env.SITE}`, '', ...lines, ''];
+          if (broken.length) summary.push('Over budget:', ...broken.map((b) => `- ${b}`));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? '/dev/null', summary.join('\n') + '\n');
+          console.log(summary.join('\n'));
+          for (const b of broken) console.log(`::error::${b}`);
+          process.exit(broken.length ? 1 : 0);
+          EOF

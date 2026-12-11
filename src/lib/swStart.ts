@@ -5,17 +5,72 @@
  * mounts, and so before any edit, a waiting worker is told to take over and the page reloads once
  * onto it. Everything autosaves, and nothing has been edited yet, so nothing is lost.
  *
- * Updates found later in a session keep the "Update available" toast (pwa.ts): reloading under a
- * user's hands is not ours to decide.
+ * Updates found later in a session are applied without asking only when that loses nothing
+ * (`quietUpdate` below, used by pwa.ts); otherwise the "Update available" toast offers them.
  *
  * No workbox-window here: the generated worker answers `{type: 'SKIP_WAITING'}` itself
  * (Workbox `generateSW` with `skipWaiting: false`), and this module is loaded on every visit.
  */
 
-/** Set (to a time) just before the reload, so a worker that will not activate cannot loop us. */
+/** Set (to a time) just before an update reload, so a worker that will not activate cannot loop us. */
 export const RELOAD_KEY = 'room-planner-sw-start-reload';
 /** How long a reload guard holds: a second reload within this is not attempted. */
 const GUARD_MS = 60_000;
+
+type Session = Pick<Storage, 'getItem' | 'setItem'>;
+
+/**
+ * The reload guard, per tab (sessionStorage): whether an update reload may start now. False when
+ * one started in the last minute, and when storage is blocked (the guard could not be kept, so no
+ * reload without asking at all).
+ */
+export function mayReload(session: Session | null | undefined, now = Date.now()): boolean {
+  if (!session) return false;
+  try {
+    const last = Number(session.getItem(RELOAD_KEY) ?? 0);
+    return !(last && now - last < GUARD_MS);
+  } catch {
+    return false;
+  }
+}
+
+/** Record that an update reload is starting (see `mayReload`). False when it could not be kept. */
+export function markReload(session: Session | null | undefined, now = Date.now()): boolean {
+  try {
+    session?.setItem(RELOAD_KEY, String(now));
+    return !!session;
+  } catch {
+    return false;
+  }
+}
+
+export interface QuietUpdateState {
+  /** The tab is in the background (`document.visibilityState === 'hidden'`). */
+  hidden: boolean;
+  /** No input at all since the page loaded. */
+  untouched: boolean;
+  /** No input (press, key, wheel, pointer move) for a few seconds (pwa.ts `IDLE_MS`). */
+  idle: boolean;
+  /** The planner says a reload would lose nothing (Planner.tsx: no undo/redo, all saved). */
+  nothingToLose: boolean;
+  /** A dialog is open, a text field has focus or a pointer is pressed (pwa.ts `pageBusy`). */
+  busy: boolean;
+  /** The reload guard allows a reload (`mayReload`). */
+  mayReload: boolean;
+}
+
+/**
+ * Whether a waiting update may be applied (with its reload) now, without asking, and how:
+ * `hidden` when the tab is in the background; in a visible tab once there has been no input for a
+ * few seconds, `load` if there was none since the page loaded, else `idle`. Null when it must
+ * wait: something would be lost, or the user is busy, or a reload was just tried.
+ */
+export function quietUpdate(s: QuietUpdateState): 'load' | 'idle' | 'hidden' | null {
+  if (!s.nothingToLose || s.busy || !s.mayReload) return null;
+  if (s.hidden) return 'hidden';
+  if (!s.idle) return null;
+  return s.untouched ? 'load' : 'idle';
+}
 
 export interface StartUpdateEnv {
   serviceWorker?: Pick<ServiceWorkerContainer, 'getRegistration' | 'controller'> &
@@ -59,12 +114,10 @@ export async function activateWaitingWorker(
   const now = env.now ?? Date.now;
   const timeoutMs = env.timeoutMs ?? 1500;
   try {
-    const last = Number(env.session.getItem(RELOAD_KEY) ?? 0);
-    if (last && now() - last < GUARD_MS) return false;
+    if (!mayReload(env.session, now())) return false;
     const registration = await within(sw.getRegistration(), timeoutMs);
     const waiting = registration?.waiting;
-    if (!waiting) return false;
-    env.session.setItem(RELOAD_KEY, String(now()));
+    if (!waiting || !markReload(env.session, now())) return false;
 
     return await new Promise<boolean>((resolve) => {
       const onChange = () => {
