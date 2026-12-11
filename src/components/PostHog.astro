@@ -11,6 +11,8 @@ try {
 } catch {
   /* not a git checkout */
 }
+// Every page carries it, so its bytes change with each commit; the service worker's precache leaves
+// it out of the pages' revisions (pwa-options.mjs, APP_VERSION). Rename it there too.
 const appVersion = sha ? `${pkg.version}+${sha.trim().slice(0, 7)}` : pkg.version;
 ---
 

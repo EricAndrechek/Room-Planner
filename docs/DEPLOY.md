@@ -198,8 +198,9 @@ only tools) and the commerce protocols (x402, MPP, UCP, ACP, AP2: nothing is sol
 **Headers.** `public/_headers` sets CORS `*` and content types on the discovery files, and
 `scripts/llms-full.mjs` appends rules for the files it writes (`text/markdown` for the twins,
 `application/linkset+json`, `text/plain`). All of these are static assets, so they never invoke
-the Worker. The PWA neither precaches them nor answers them: it precaches only html, js, css,
-images and fonts, and falls back to the shell for `/` alone.
+the Worker. The PWA neither precaches them nor answers them: it precaches only `/`, `/help/`, js,
+css, images and fonts, keeps the other pages (HTML only) as they are visited, and falls back to the
+shell for `/` alone.
 
 **The Markdown router.**
 
@@ -291,10 +292,29 @@ The CSP lives in `public/_headers` (rationale in the comment there).
 
 ### Service worker updates
 
-A new build installs in the background and waits. At the next start, before the planner mounts,
-`src/lib/swStart.ts` tells a waiting worker to take over and reloads once (with a one-minute guard
-against loops), so installed apps don't stay on old builds. A build found during a session still
-shows "Update available"; the user decides when to reload. Everything autosaves either way.
+A new build installs in the background and waits. Taking over always reloads the page (the
+server only has the new build's files, so old code under the new worker could not load its lazy
+parts). `src/lib/pwa.ts` describes when, with a one-minute guard against loops:
+
+- at the next start, before the planner mounts (`src/lib/swStart.ts`), so installed apps don't
+  stay on old builds;
+- without asking as soon as that loses nothing: when the tab goes to the background, or in a
+  visible tab after 5 s with no press, key, wheel or pointer move (at once right after loading).
+  "Loses nothing": no undo or redo step, the plan saved, storage working (the planner's signal),
+  no dialog open, no text field focused, no press or drag under way;
+- only when there is something to lose (undo history), "Update available" offers Reload.
+  Everything autosaves either way.
+
+Leaving the page (a reload, a link) never applies it: the next page was already fetched through
+the old worker. `app_update_applied` says which (`at`: `start`, `load`, `idle`, `hidden`,
+`toast`). Taking over reloads every open tab of the planner that saw the update (workbox-window
+does that), so a second planner tab with undo history loses it when the first applies an update.
+
+The page checks for a new `sw.js` each time the tab becomes visible and every 15 minutes; browsers
+also check on every navigation. `sw.js` is a static asset (not in `run_worker_first`), so a check
+never runs the Worker, and an unchanged one is a 304. A deploy that changes nothing in `/` and
+`/help/` but the commit they name (`appVersion`, for analytics) leaves `sw.js` unchanged
+(`pwa-options.mjs`, `pageEntries`), so installed copies download nothing.
 
 ### WebMCP
 

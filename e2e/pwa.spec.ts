@@ -90,7 +90,8 @@ test('the whole app works offline', async ({ page, context }) => {
   const shareUrl = await page.locator('#share-url').inputValue();
   await page.getByLabel('Close modal').click();
 
-  // The service worker never precaches PostHog (cross-origin, no runtimeCaching).
+  // The service worker never caches PostHog (cross-origin; its one runtime route is same-origin
+  // page navigations).
   const cached = await page.evaluate(async () => {
     const urls: string[] = [];
     for (const name of await caches.keys())
@@ -171,6 +172,82 @@ test('the service worker never answers /mcp or the discovery files', async ({ pa
   );
 });
 
+/**
+ * A "new build": the same worker under another URL is an update, and it waits, because the page is
+ * controlled by the old one (as an installed app on a phone keeps it).
+ */
+async function installNextBuild(page: Page) {
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.register('/sw.js?build=next', { scope: '/' });
+    await new Promise<void>((resolve) => {
+      const done = () =>
+        reg.waiting || reg.active?.scriptURL.endsWith('?build=next')
+          ? resolve()
+          : setTimeout(done, 100);
+      done();
+    });
+  });
+}
+
+/** The query of the worker controlling the page: '' for the build loaded, '?build=next' after. */
+const workerUrl = (page: Page) =>
+  page.evaluate(() => new URL(navigator.serviceWorker.controller!.scriptURL).search);
+
+/** Count the page's loads from now on (an update reloads it). */
+function countLoads(page: Page) {
+  const seen = { loads: 0 };
+  page.on('load', () => seen.loads++);
+  return seen;
+}
+
+/** Make the tab hidden (or visible again), as switching tabs or apps does. */
+const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+/** Whether this page shows "Update available" before it reloads (read after the reload). */
+async function watchUpdateToast(page: Page) {
+  await page.evaluate(() =>
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="pwa-toast"]')?.textContent?.includes('Update')) {
+        sessionStorage.setItem('update-toast-shown', '1');
+      }
+    }).observe(document.body, { subtree: true, childList: true }),
+  );
+  return async () =>
+    (await page.evaluate(() => sessionStorage.getItem('update-toast-shown'))) === '1';
+}
+
+/** An edit (a piece added): undo history, which an update must not throw away. */
+async function edit(page: Page) {
+  await openStep(page, 'furniture');
+  await page.getByRole('button', { name: 'Add Item' }).click();
+  await expect(page.getByTestId('save-status')).toContainText('Saved');
+}
+
+/** Run `fn` while pressing a key every second: the user is active, so a visible tab waits. */
+async function whileActive(page: Page, fn: () => Promise<void>) {
+  let active = true;
+  const typing = (async () => {
+    while (active) {
+      await page.keyboard.press('Shift');
+      await page.waitForTimeout(1000);
+    }
+  })();
+  try {
+    await fn();
+  } finally {
+    active = false;
+    await typing;
+  }
+}
+
 test('a build that installed while the app was open takes over at the next start', async ({
   page,
 }) => {
@@ -178,28 +255,156 @@ test('a build that installed while the app was open takes over at the next start
   await page.goto('/');
   await ready(page);
   await controlled(page);
-  // A "new build": the same worker under another URL is an update, and it waits, because this
-  // page is controlled by the old one (as an installed app on a phone keeps it).
-  await page.evaluate(async () => {
-    const reg = await navigator.serviceWorker.register('/sw.js?build=next', { scope: '/' });
-    await new Promise<void>((resolve) => {
-      const done = () => (reg.waiting ? resolve() : setTimeout(done, 100));
-      done();
-    });
-  });
-  const workerUrl = () =>
-    page.evaluate(() => new URL(navigator.serviceWorker.controller!.scriptURL).search);
-  expect(await workerUrl()).toBe('');
+  await edit(page); // something to lose: the build waits, and the toast offers it
+  await installNextBuild(page);
+  await expect(page.getByTestId('pwa-toast')).toContainText('Update available');
+  expect(await workerUrl(page)).toBe('');
 
   // The next start: the waiting build takes over before the planner mounts, with one reload.
-  let loads = 0;
-  page.on('load', () => loads++);
+  // (Leaving the old page does not apply it: the next page was already fetched by the old worker.)
+  const seen = countLoads(page);
   await page.reload();
   await ready(page);
-  await expect.poll(workerUrl).toBe('?build=next');
-  expect(loads).toBe(2);
-  // The planner is up, on the new build.
+  await expect.poll(() => workerUrl(page)).toBe('?build=next');
+  expect(seen.loads).toBe(2);
+  // The planner is up, on the new build, with the edit (it was saved).
+  await openStep(page, 'furniture');
+  await expect(page.getByRole('button', { name: /^New Item,/ })).toBeVisible();
+});
+
+test('a build that installs right after the page loaded applies at once, before any input', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto('/');
+  await ready(page);
+  await controlled(page);
+  const seen = countLoads(page);
+  const toastShown = await watchUpdateToast(page);
+  // Nothing pressed yet, nothing edited: the new build takes over and the page reloads onto it,
+  // with no "Update available" toast.
+  await installNextBuild(page);
+  await expect.poll(() => seen.loads).toBe(1);
+  await ready(page);
+  expect(await workerUrl(page)).toBe('?build=next');
+  expect(await toastShown()).toBe(false);
   await expect(page.getByTestId('room').first()).toBeVisible();
+});
+
+test('in a visible tab with nothing to lose, an update applies once the user pauses', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto('/');
+  await ready(page);
+  await controlled(page);
+  const toastShown = await watchUpdateToast(page);
+  const seen = countLoads(page);
+  // Active (a key every second) while it installs: it waits, with no toast (nothing to lose).
+  await whileActive(page, () => installNextBuild(page));
+  expect(seen.loads).toBe(0);
+  // Then a pause of a few seconds: it applies.
+  await expect.poll(() => seen.loads, { timeout: 15_000 }).toBe(1);
+  await ready(page);
+  expect(await workerUrl(page)).toBe('?build=next');
+  expect(await toastShown()).toBe(false);
+});
+
+test('a tab that goes to the background with nothing edited moves to the new build', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto('/');
+  await ready(page);
+  await controlled(page);
+  const seen = countLoads(page);
+  await whileActive(page, () => installNextBuild(page)); // active: a visible tab would wait
+  await page.keyboard.press('Shift');
+  await setHidden(page, true);
+  // Well before the pause a visible tab waits for: the background applied it.
+  await expect.poll(() => seen.loads, { timeout: 3_000 }).toBe(1);
+  await ready(page);
+  expect(await workerUrl(page)).toBe('?build=next');
+});
+
+test('an update never applies by itself while there is undo history', async ({ page }) => {
+  test.slow();
+  await page.goto('/');
+  await ready(page);
+  await controlled(page);
+  await edit(page);
+  await installNextBuild(page);
+  // Something to lose: the toast offers it, and neither a pause nor the background applies it.
+  await expect(page.getByTestId('pwa-toast')).toContainText('Update available');
+  const seen = countLoads(page);
+  await setHidden(page, true);
+  await page.waitForTimeout(6_500);
+  await setHidden(page, false);
+  expect(seen.loads).toBe(0);
+  expect(await workerUrl(page)).toBe('');
+  await expect(page.getByTestId('pwa-toast')).toContainText('Update available');
+});
+
+test('the "Update available" toast applies the update when the user clicks Reload', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto('/');
+  await ready(page);
+  await controlled(page);
+  await edit(page);
+  await installNextBuild(page);
+  const toast = page.getByTestId('pwa-toast');
+  await expect(toast).toContainText('Update available');
+  const seen = countLoads(page);
+  await toast.getByRole('button', { name: 'Reload' }).click();
+  await expect.poll(() => seen.loads).toBe(1);
+  await ready(page);
+  expect(await workerUrl(page)).toBe('?build=next');
+  // The edit was saved: still there on the new build.
+  await openStep(page, 'furniture');
+  await expect(page.getByRole('button', { name: /^New Item,/ })).toBeVisible();
+});
+
+test('pages opened online open offline later; pages never opened do not', async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  await page.goto('/');
+  await ready(page);
+  await controlled(page);
+  // Opened online (a ChatGPT referral carries ?utm_source=): kept, once, as HTML.
+  await page.goto('/faq/?utm_source=chatgpt.com');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto('/guides/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const kept = await page.evaluate(async () => {
+    const cache = await caches.open('pages');
+    return Promise.all(
+      (await cache.keys()).map(async (req) => [
+        new URL(req.url).pathname + new URL(req.url).search,
+        (await cache.match(req))!.headers.get('content-type') ?? '',
+      ]),
+    );
+  });
+  expect(kept.map(([p]) => p).sort()).toEqual(['/faq/', '/guides/']);
+  for (const [path, type] of kept) expect(type, path).toMatch(/^text\/html/);
+
+  await context.setOffline(true);
+  await page.goto('about:blank');
+  await page.goto('/faq/');
+  await expect(page.getByRole('heading', { name: /FAQ|Frequently asked/i }).first()).toBeVisible();
+  await page.goto('/guides/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  // Never opened: the browser's offline error, not the planner and not another page.
+  await page.goto('about:blank'); // WebKit keeps the old page when an offline navigation fails
+  const privacy = await page.goto('/privacy/').catch(() => null);
+  expect(privacy?.ok() ?? false).toBe(false);
+  await expect(page.getByTestId('room')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /privacy/i })).toHaveCount(0);
+  await context.setOffline(false);
 });
 
 test('install button appears on beforeinstallprompt and hides once installed', async ({ page }) => {

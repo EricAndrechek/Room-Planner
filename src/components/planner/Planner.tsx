@@ -37,6 +37,7 @@ import { useRooms } from '../../hooks/useRooms';
 import { useRotationDrag } from '../../hooks/useRotationDrag';
 import { useSelection } from '../../hooks/useSelection';
 import { track } from '../../lib/analytics';
+import { setNothingToLose } from '../../lib/pwa';
 import type { BootState } from '../../lib/boot';
 import { migrateColor } from '../../core/colors';
 import { DESIGN_MODES, PIXELS_PER_UNIT } from '../../lib/constants';
@@ -257,6 +258,18 @@ export function Planner({ store, initial }: PlannerProps) {
   // Storage full or blocked: the plan stays in this tab only. Said once.
   const [storageFailed, setStorageFailed] = useState(() => store.hasFailed());
   useEffect(() => store.onFailure(() => setStorageFailed(true)), [store]);
+  // Updates (lib/pwa.ts) may reload this page without asking only while that loses nothing: no
+  // undo or redo step (nothing edited since this plan was opened, and no edit under way: a drag or
+  // a name being typed is an uncommitted step, which counts), the plan saved, and storage working
+  // (else the plan lives only in this tab). pwa.ts adds: no dialog open, no text field focused, no
+  // press or drag under way, and in a visible tab no input for 5 s. With something to lose, the
+  // "Update available" toast offers the update instead.
+  const nothingToLose =
+    !history.canUndo && !history.canRedo && projects.saveStatus === 'saved' && !storageFailed;
+  useEffect(() => {
+    setNothingToLose(nothingToLose);
+    return () => setNothingToLose(false);
+  }, [nothingToLose]);
   useEffect(() => {
     if (!storageFailed) return;
     showNotice({
