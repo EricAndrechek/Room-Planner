@@ -10,6 +10,7 @@ import { DimensionInput } from './DimensionInput';
 import { PieceMenu } from './PieceActions';
 import { PieceShapeFields } from './PieceShapeFields';
 import { Tooltip } from './Tooltip';
+import { useSelectOnFocus } from '../../hooks/useSelectOnFocus';
 import type { InsideFit } from '../../lib/warningFixes';
 import { fixLabel, tooBigSentence, warningIssues, type WarningFix } from './WarningPopover';
 
@@ -78,6 +79,7 @@ export const FurnitureCard = memo(function FurnitureCard({
   onCloseColorPicker,
 }: FurnitureCardProps) {
   const colorButtonRef = useRef<HTMLButtonElement>(null);
+  const selectName = useSelectOnFocus();
   // Unique per card: the visible labels point at their inputs.
   const uid = useId();
   const fieldId = (name: string) => `${uid}-${name}`;
@@ -159,7 +161,13 @@ export const FurnitureCard = memo(function FurnitureCard({
             value={item.label}
             onChange={(e) => onChange(item.id, { label: e.target.value }, false)}
             onBlur={onCommit}
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={selectName.onMouseDown}
+            onMouseUp={selectName.onMouseUp}
+            onFocus={selectName.onFocus}
+            onClick={(e) => {
+              e.stopPropagation();
+              selectName.onClick(e);
+            }}
             className={`bg-transparent font-medium text-slate-700 border-b border-transparent outline-hidden min-w-0 flex-1 text-sm truncate ${isItemLocked ? 'cursor-not-allowed' : 'hover:border-slate-300 focus:border-emerald-500'}`}
             aria-label="Item label"
             readOnly={isItemLocked}

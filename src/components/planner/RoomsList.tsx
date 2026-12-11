@@ -3,6 +3,7 @@ import { Copy, Plus, Trash2 } from 'lucide-react';
 import { floorBounds, roomName } from '../../core/floor';
 import { roomBounds } from '../../core/geometry/walls';
 import { feetToDisplay } from '../../core/units';
+import { useSelectOnFocus } from '../../hooks/useSelectOnFocus';
 import { areaText, floorArea, roomArea, roomSize } from '../../lib/plans';
 import type { Id, Plan, UnitSystem } from '../../types';
 import { DimensionInput } from './DimensionInput';
@@ -36,6 +37,7 @@ function NameField({
   onSave: (name: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
+  const selectName = useSelectOnFocus();
   // The name changed elsewhere (undo, another plan): show it.
   const [shown, setShown] = useState(value);
   if (shown !== value) {
@@ -49,6 +51,7 @@ function NameField({
       placeholder={placeholder}
       maxLength={80}
       onChange={(e) => setDraft(e.target.value)}
+      {...selectName}
       onBlur={() => onSave(draft)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
