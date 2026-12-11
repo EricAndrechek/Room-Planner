@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { track } from '../../lib/analytics';
+import { localeDecimal } from '../../lib/locale';
 import { sizeEntryProps, type SizeReason } from '../../lib/diagnostics';
 import {
   feetToDisplay,
@@ -9,6 +10,7 @@ import {
   normalizeLength,
   otherReading,
   parseLength,
+  shownLimits,
   roundNum,
   unitSuffix,
   type Reading,
@@ -87,8 +89,8 @@ export function DimensionInput({
   onChange,
   className = '',
   placeholder,
-  min = 0,
-  max = 1000,
+  min: minFeet = 0,
+  max: maxFeet = 1000,
   label,
   unitSystem = 'ft-in',
   id,
@@ -125,6 +127,8 @@ export function DimensionInput({
   useEffect(() => {
     if (pending) firstChoice.current?.focus();
   }, [pending]);
+  // The limits as this unit system shows them (min up, max down): what the message says is what is enforced.
+  const { min, max } = shownLimits({ min: minFeet, max: Math.max(minFeet, maxFeet) }, unitSystem);
   const kind = confirmAbove !== undefined ? 'room' : 'piece';
   const show = (feet: number) => feetToDisplay(feet, unitSystem);
   // Analytics for an entry that was not used as typed: which field (its stable name, never the
@@ -182,12 +186,13 @@ export function DimensionInput({
     // Untouched: keep the exact value (re-parsing the rounded-sm display would nudge it).
     if (text === focusText.current) return;
     setNote('');
-    const parsed = parseLength(text, unitSystem);
+    const parse = { decimal: localeDecimal() };
+    const parsed = parseLength(text, unitSystem, parse);
     if (!parsed.ok) {
       // Cleared and left: nothing to use, nothing wrong. The value stays.
       if (parsed.problem === 'empty') return;
       if (parsed.problem === 'pair') {
-        const first = normalizeLength(text).split(/\s*(?:x|\*|by)\s*/)[0];
+        const first = normalizeLength(text, parse).split(/\s*(?:x|\*|by)\s*/)[0];
         reject(
           `One size per field: type ${first} here and the other size in its own field`,
           'pair',
@@ -214,7 +219,7 @@ export function DimensionInput({
           : null;
       // A bare number that reads as something sensible another way (60 -> 60" for a sofa): ask.
       // (A room's other reading must be an ordinary size: below the "are you sure?" line.)
-      const alt = otherReading(text, unitSystem, { min, max: confirmAbove ?? hi }, kind);
+      const alt = otherReading(text, unitSystem, { min, max: confirmAbove ?? hi }, kind, parse);
       if (alt) {
         setError('');
         setPending({ feet, alt, why: 'range', keep: canKeep, text });
@@ -254,7 +259,7 @@ export function DimensionInput({
     setError('');
     setNote('');
     if (confirmAbove !== undefined && feet > confirmAbove + 1e-9) {
-      const alt = otherReading(text, unitSystem, { min, max: confirmAbove }, 'room');
+      const alt = otherReading(text, unitSystem, { min, max: confirmAbove }, 'room', parse);
       setPending({ feet, alt, why: 'large', keep: { feet, note: '' }, text });
       return;
     }

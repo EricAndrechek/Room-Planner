@@ -10,8 +10,10 @@ import {
   formatHint,
   inputShape,
   otherReading,
+  normalizeLength,
   parseLength,
   parseToFeet,
+  shownLimits,
   roundNum,
   unitValueToFeet,
   nudgeStep,
@@ -471,5 +473,87 @@ describe('formatHint', () => {
     expect(formatHint('two', 'ft-in')).toBe(`11'6" or 11 6`);
     expect(formatHint('2,5 metros', 'm')).toBe('2.5 m');
     expect(formatHint('80 centimetros', 'cm')).toBe('80 cm');
+  });
+});
+
+describe('commas: decimal or thousands', () => {
+  const ft = (s: string, u: 'm' | 'ft-in' | 'cm' | 'ft', decimal?: ',' | '.') => {
+    const r = parseLength(s, u, decimal ? { decimal } : {});
+    return r.ok ? r.feet : null;
+  };
+  it('a lone leading 0 before a comma is a decimal in either locale', () => {
+    for (const d of [',', '.'] as const)
+      expect(ft('0,125 m', 'm', d)).toBeCloseTo(0.125 * FEET_PER_METER, 6);
+  });
+  it('d,ddd follows the locale', () => {
+    expect(ft('9,999', 'm', ',')).toBeCloseTo(9.999 * FEET_PER_METER, 6);
+    expect(ft('9,999', 'm', '.')).toBeCloseTo(9999 * FEET_PER_METER, 3);
+    expect(ft('99,999', 'm', ',')).toBeCloseTo(99.999 * FEET_PER_METER, 6);
+    expect(ft('99,999', 'm', '.')).toBeCloseTo(99999 * FEET_PER_METER, 3);
+    expect(ft('1,200 mm', 'm')).toBeCloseTo(1200 * FEET_PER_MM, 6);
+  });
+  it('other commas are decimals either way', () => {
+    for (const d of [',', '.'] as const) {
+      expect(ft('691,5', 'cm', d)).toBeCloseTo(691.5 * FEET_PER_CM, 6);
+      expect(ft('2,5 m', 'ft-in', d)).toBeCloseTo(2.5 * FEET_PER_METER, 6);
+    }
+  });
+  it('with both marks the last is the decimal point', () => {
+    for (const d of [',', '.'] as const) {
+      expect(normalizeLength('1.234,5', { decimal: d })).toBe('1234.5');
+      expect(normalizeLength('1,234.5', { decimal: d })).toBe('1234.5');
+      expect(normalizeLength('1,234,567', { decimal: d })).toBe('1234567');
+      expect(normalizeLength('1.234.567', { decimal: d })).toBe('1234567');
+    }
+    expect(normalizeLength('12.5')).toBe('12.5');
+  });
+  it('otherReading offers the other reading of an ambiguous comma when only it fits', () => {
+    const range = { min: 0.1, max: 40 };
+    expect(otherReading('9,999', 'm', range, 'piece', { decimal: '.' })?.feet).toBeCloseTo(
+      9.999 * FEET_PER_METER,
+      6,
+    );
+    // Comma-decimal locale: 1,200 cm is 1.2 cm (too small), so 1200 cm is offered.
+    expect(otherReading('1,200', 'cm', range, 'piece', { decimal: ',' })?.feet).toBeCloseTo(
+      1200 * FEET_PER_CM,
+      6,
+    );
+  });
+});
+
+describe('shownLimits (limits rounded to what the field shows, min up, max down)', () => {
+  it('ft-in: a 1.9 ft maximum is 1\'10", a 0.1 ft minimum is 2"', () => {
+    const l = shownLimits({ min: 0.1, max: 1.9 }, 'ft-in');
+    expect(feetToDisplay(l.max, 'ft-in')).toBe(`1'10"`);
+    expect(feetToDisplay(l.min, 'ft-in')).toBe('2"');
+    // 1'11" is over the shown maximum, 1'10" is not.
+    expect(parseToFeet(`1'11"`, 'ft-in')).toBeGreaterThan(l.max);
+    expect(parseToFeet(`1'10"`, 'ft-in')).toBeLessThanOrEqual(l.max + 1e-9);
+    expect(parseToFeet('1"', 'ft-in')).toBeLessThan(l.min);
+  });
+  it('m: a 3.1808 ft maximum is 0.96 m', () => {
+    const l = shownLimits({ min: 0.1, max: 3.1808 }, 'm');
+    expect(feetToDisplay(l.max, 'm')).toBe('0.96 m');
+    expect(parseToFeet('0.97', 'm')).toBeGreaterThan(l.max);
+    expect(feetToDisplay(l.min, 'm')).toBe('0.04 m');
+    expect(l.min).toBeGreaterThanOrEqual(0.1);
+  });
+  it('cm, ft and in round the same way', () => {
+    const cm = shownLimits({ min: 0.1, max: 3.1808 }, 'cm');
+    expect(feetToDisplay(cm.max, 'cm')).toBe('96.9 cm');
+    expect(feetToDisplay(cm.min, 'cm')).toBe('3.1 cm');
+    const ft = shownLimits({ min: 0.1, max: 1.999 }, 'ft');
+    expect(feetToDisplay(ft.max, 'ft')).toBe('1.99 ft');
+    expect(feetToDisplay(ft.min, 'ft')).toBe('0.1 ft');
+    expect(feetToDisplay(shownLimits({ min: 0.1, max: 1.9 }, 'in').max, 'in')).toBe('22.8 in');
+  });
+  it('limits that are already shown exactly do not move', () => {
+    expect(shownLimits({ min: 1, max: 12 }, 'ft-in')).toEqual({ min: 1, max: 12 });
+    const l = shownLimits({ min: 0, max: 1000 }, 'm');
+    expect(l.min).toBe(0);
+    expect(l.max).toBeLessThanOrEqual(1000);
+  });
+  it('keeps the exact limits when rounding would cross over', () => {
+    expect(shownLimits({ min: 0.1, max: 0.12 }, 'ft-in')).toEqual({ min: 0.1, max: 0.12 });
   });
 });
