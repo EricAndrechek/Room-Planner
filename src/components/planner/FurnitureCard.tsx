@@ -10,7 +10,8 @@ import { DimensionInput } from './DimensionInput';
 import { PieceMenu } from './PieceActions';
 import { PieceShapeFields } from './PieceShapeFields';
 import { Tooltip } from './Tooltip';
-import { fixLabel, warningIssues, type WarningFix } from './WarningPopover';
+import type { InsideFit } from '../../lib/warningFixes';
+import { fixLabel, tooBigSentence, warningIssues, type WarningFix } from './WarningPopover';
 
 interface FurnitureCardProps {
   item: Item;
@@ -33,6 +34,8 @@ interface FurnitureCardProps {
   onDuplicate: (id: Id) => void;
   /** Fix a warning in place (one undo step). */
   onFixWarning?: (id: Id, fix: WarningFix) => void;
+  /** For a piece outside its room: what brings it in (a move, a quarter turn, or a new size). */
+  insideFit?: InsideFit | null;
   onToggleColorPicker: (id: Id) => void;
   onCloseColorPicker: () => void;
 }
@@ -70,6 +73,7 @@ export const FurnitureCard = memo(function FurnitureCard({
   onRotate,
   onDuplicate,
   onFixWarning,
+  insideFit,
   onToggleColorPicker,
   onCloseColorPicker,
 }: FurnitureCardProps) {
@@ -87,6 +91,7 @@ export const FurnitureCard = memo(function FurnitureCard({
       ? doorBlockText({ door: !!warning.blocksDoor, doorway: !!warning.blocksDoorway })
       : '';
   const color = migrateColor(item.color);
+  const tooBig = warning?.outOfBounds ? tooBigSentence(insideFit, unitSystem) : '';
   /** The warning's fix, on its row: says what it does, with the piece's name for screen readers. */
   const fixButton = (fix: WarningFix, tone: string) =>
     onFixWarning &&
@@ -109,6 +114,7 @@ export const FurnitureCard = memo(function FurnitureCard({
       className={`p-3 bg-white rounded-lg border transition-all duration-200 cursor-pointer hover:border-emerald-300 ${hidden ? 'opacity-60 border-dashed' : 'border-slate-200'} ${isSelected ? 'ring-2 ring-emerald-500' : ''} ${isItemLocked ? 'bg-slate-50' : ''} ${hasWarning ? 'border-red-300 bg-red-50/50' : ''} overflow-hidden`}
       onClick={() => onSelect(item.id)}
       data-testid="furniture-card"
+      data-card-id={item.id}
     >
       <div className="flex justify-between items-center mb-3 gap-2">
         <div className="flex items-center gap-2 flex-1 min-w-0 relative">
@@ -206,8 +212,13 @@ export const FurnitureCard = memo(function FurnitureCard({
             {text}
           </p>
           {fixButton(
-            warning?.outOfBounds ? 'inside' : 'clear',
+            warning?.outOfBounds ? (insideFit?.fix ?? 'inside') : 'clear',
             'text-red-800 border-red-300 hover:bg-red-100',
+          )}
+          {tooBig && (
+            <p className="w-full text-center text-[10px] text-red-700" data-testid="card-too-big">
+              {tooBig}
+            </p>
           )}
         </div>
       )}

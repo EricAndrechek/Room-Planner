@@ -45,14 +45,7 @@ import { isRectangle, roomBounds } from '../../core/geometry/walls';
 import { floorBounds, roomAt, roomName } from '../../core/floor';
 import type { Point } from '../../core/geometry';
 import { piecesOutside } from '../../core/placement';
-import {
-  movePieceClear,
-  movePieceInside,
-  movePiecesInside,
-  narrowedOpenings,
-  resizeRoom,
-  type PiecePreset,
-} from '../../lib/edits';
+import { movePiecesInside, narrowedOpenings, resizeRoom, type PiecePreset } from '../../lib/edits';
 import {
   doorsOf,
   floorArea,
@@ -94,7 +87,8 @@ import { Sidebar } from './Sidebar';
 import { SnapOverlay } from './SnapOverlay';
 import { SnapToggle } from './SnapToggle';
 import { FloatingZoomControls } from './ZoomControls';
-import { WarningPopover, warningIssues, type WarningFix } from './WarningPopover';
+import { fixChoices, WarningPopover, warningIssues, type WarningFix } from './WarningPopover';
+import { insideFit, warningFix } from '../../lib/warningFixes';
 
 /** Phones: the mode badge covers the top of the plan (px)... */
 const BADGE_INSET = 40;
@@ -742,7 +736,8 @@ export function Planner({ store, initial }: PlannerProps) {
     setSelection({ id: item.id, type: 'item' });
     setExplain({ id: item.id, failed: null });
     const kinds = warningIssues(warnings.get(item.id)).map((i) => i.kind);
-    track('warning_explained', { kinds: kinds.join(',') });
+    const offered = fixChoices(plan, item, warnings.get(item.id)).fixes.join(',');
+    track('warning_explained', { kinds: kinds.join(','), offered });
   };
   const closeExplain = () => {
     const id = explain?.id;
@@ -756,31 +751,38 @@ export function Planner({ store, initial }: PlannerProps) {
       else focusCanvas();
     });
   };
-  /** "Move inside" / "Move it out of the way": one undo step, said, with an Undo offer. */
+  /** "Change its size": the piece's card, with the size field that is too big focused. */
+  const openPieceSize = (id: Id, field: 'width' | 'depth') => {
+    changeDesignMode(DESIGN_MODES.FURNITURE);
+    setFurnitureView('room');
+    expandSheet();
+    revealCard('item', id);
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        `[data-card-id="${id}"] input[data-ph="item-${field}"]`,
+      );
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ block: 'center' });
+      input?.select();
+    });
+  };
+  /** A warning's fix (lib/warningFixes.ts): one undo step, said, with an Undo offer. */
   const fixWarning = (id: Id, fix: WarningFix) => {
-    const item = planRef.current.items.find((i) => i.id === id);
-    if (!item) return;
-    if (item.locked) {
-      setExplain({ id, failed: 'It is locked: unlock it in its card to move it.' });
+    const r = warningFix(planRef.current, id, fix);
+    if (!r) return;
+    track('warning_fixed', r.event);
+    if (r.kind === 'failed') {
+      setExplain({ id, failed: r.failed });
       return;
     }
-    const next =
-      fix === 'inside' ? movePieceInside(planRef.current, id) : movePieceClear(planRef.current, id);
-    if (!next || next === planRef.current) {
-      track('warning_fixed', { fix, ok: false });
-      setExplain({
-        id,
-        failed:
-          fix === 'inside'
-            ? "It can't go further in: it is bigger than the room."
-            : 'No clear spot nearby: make some room, or move it by hand.',
-      });
-      return;
-    }
-    history.apply(() => next);
-    track('warning_fixed', { fix, ok: true });
     setExplain(null);
-    const done = `${pieceName(item)} moved ${fix === 'inside' ? 'inside the room' : 'out of the way'}`;
+    if (r.kind === 'resize') {
+      openPieceSize(id, r.field);
+      return;
+    }
+    const next = r.plan;
+    history.apply(() => next);
+    const done = `${pieceName(r.moved)} ${r.done}`;
     live.announce(done);
     offerUndo('warning-fixed', `${done}.`);
     requestAnimationFrame(focusCanvas);
@@ -1223,6 +1225,7 @@ export function Planner({ store, initial }: PlannerProps) {
                 furniture.duplicateItem(id);
               }}
               onFixWarning={fixWarning}
+              insideFitOf={(item) => insideFit(plan, item)}
               onToggleColorPicker={sel.toggleColorPicker}
               onCloseColorPicker={sel.closeColorPicker}
               highlight={latestCard(
@@ -1285,6 +1288,8 @@ export function Planner({ store, initial }: PlannerProps) {
                     key={explain.id}
                     item={explainItem}
                     warning={warnings.get(explain.id)}
+                    plan={plan}
+                    unitSystem={unitSystem}
                     failed={explain.failed}
                     onFix={(fix) => fixWarning(explain.id, fix)}
                     onClose={closeExplain}
