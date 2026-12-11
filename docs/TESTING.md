@@ -65,6 +65,15 @@ it): detents by tap, keyboard and drag, the plan fitting above it, piece/card sy
 keyboard (simulated with a stand-in `visualViewport`). Only the mouse drag/rotate test in
 `planner.spec.ts` is desktop-only (its touch twin is in `mobile.spec.ts`).
 
+`e2e/layout-shift.spec.ts` guards mobile CLS: at a 360x664 touch screen it walks a first visit
+(sheet drags and taps, steps, Add item, a piece dragged, a dialog, typing with the simulated
+keyboard) with real CDP touch input, scores the buffered `layout-shift` entries the way web-vitals
+(and PostHog) do, and fails at 0.1. The `layout-shift` API is Chromium-only, so it runs in
+`chromium` and `mobile-chrome` and skips elsewhere. On failure the message lists the largest
+window's shifts and the elements that moved. Anything that moves the sheet or other large UI
+without a tap right before it (keyboard, timers, start-up) should use `transform`, not
+`top`/`bottom`/`height`/padding, or it counts.
+
 On iOS (`mobile-safari`), PNG/PDF export opens the share sheet (Save Image / Save to Files) instead of
 a blob download, falling back to a download if sharing is refused; `export.spec.ts` stubs
 `navigator.share` there to check the shared file.
