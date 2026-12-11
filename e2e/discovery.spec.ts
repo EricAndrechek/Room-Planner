@@ -454,7 +454,7 @@ test('pages negotiate Markdown: Accept: text/markdown and LLM crawlers get the t
   expect(html.headers()['vary'] ?? '').not.toMatch(/accept/i);
 });
 
-test('the service worker caches HTML for every page URL, never Markdown', async ({ page }) => {
+test('the service worker caches HTML for the precached pages, never Markdown', async ({ page }) => {
   await page.goto('/');
   await page.waitForSelector('html[data-planner-ready]');
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -477,6 +477,7 @@ test('the service worker caches HTML for every page URL, never Markdown', async 
   });
   // Neither Markdown nor any discovery file (the catalogs, the skill, the search index).
   expect(pages.filter(([, type]) => !type).map(([p]) => p)).toEqual([]);
-  expect(pages.length).toBeGreaterThan(3);
+  // Only the planner and /help/ are precached (the rest are fetched when visited).
+  expect(pages.map(([p]) => p).sort()).toEqual(['/', '/help/']);
   for (const [path, type] of pages) expect(type, path).toMatch(/^text\/html/);
 });
