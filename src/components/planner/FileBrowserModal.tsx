@@ -15,6 +15,7 @@ import { feetToDisplay } from '../../core/units';
 import { mainRoom, roomSize } from '../../lib/plans';
 import type { LockedProject, Project, UnitSystem } from '../../types';
 import type { NewPlanStart } from '../../hooks/useProjectActions';
+import { useSelectOnFocus } from '../../hooks/useSelectOnFocus';
 import { NewerPlanError } from '../../lib/planVersion';
 import { Modal } from './Modal';
 import { newPlanChoices } from './NewPlanMenu';
@@ -46,6 +47,7 @@ export function FileBrowserModal(props: FileBrowserModalProps) {
   const locked = props.locked ?? [];
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const selectName = useSelectOnFocus();
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState('');
 
@@ -84,7 +86,13 @@ export function FileBrowserModal(props: FileBrowserModalProps) {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={close} title="My Floor Plans">
+    // A name being typed, or a plan pasted to import, is kept: a tap outside does not close it.
+    <Modal
+      isOpen={isOpen}
+      onClose={close}
+      title="My Floor Plans"
+      keepOpen={editing !== null || !!importText}
+    >
       <div className="space-y-4">
         {/* Action Bar */}
         <div className="flex flex-wrap gap-2 pb-3 border-b border-slate-200">
@@ -205,6 +213,9 @@ export function FileBrowserModal(props: FileBrowserModalProps) {
                         type="text"
                         value={editing.name}
                         onChange={(e) => setEditing({ id: project.id, name: e.target.value })}
+                        onMouseDown={selectName.onMouseDown}
+                        onMouseUp={selectName.onMouseUp}
+                        onFocus={selectName.onFocus}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') finishRename(true);
                           else if (e.key === 'Escape') finishRename(false);
@@ -213,7 +224,10 @@ export function FileBrowserModal(props: FileBrowserModalProps) {
                         className="w-full px-2 py-1 text-sm border border-indigo-300 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                         aria-label="Floor plan name"
                         autoFocus
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          selectName.onClick(e);
+                        }}
                       />
                     ) : (
                       <>

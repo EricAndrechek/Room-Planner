@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { storedDims, storedOpenings, storedPieces, storedUi } from './storage';
-import { isNarrow, openStep, showEditor, viewPlan } from './ui';
+import { animationsSettled, isNarrow, openStep, showEditor, viewPlan } from './ui';
 
 // Fixes for friction seen in real sessions (see the PR): each test names the behaviour it guards.
 
@@ -863,4 +863,65 @@ test('canvas actions are tracked as counts and enums only (no names)', async ({
   expect(named('opening_moved')).toEqual([{ kind: 'door', input: 'mouse' }]);
   // Nothing the user typed or named ends up in any event.
   expect(JSON.stringify(got)).not.toMatch(/Desk|Bed|Floor Plan/);
+});
+
+// The piece name was the most clicked control (~1,835 clicks) and the most rage-clicked (90 in 29
+// sessions): replacing "New Item" meant deleting it by hand. Going into a name selects it all.
+
+/** [selectionStart, selectionEnd, value length] of a text field. */
+const selection = (field: Locator) =>
+  field.evaluate((el: HTMLInputElement) => [
+    el.selectionStart ?? -1,
+    el.selectionEnd ?? -1,
+    el.value.length,
+  ]);
+
+test('a name selects all when you go into it, so typing replaces it; a later click places the caret', async ({
+  page,
+}) => {
+  await returningIn(page, 'furniture');
+  await page.goto('/');
+  await ready(page);
+  await openStep(page, 'furniture');
+  await page.getByRole('button', { name: 'Add Item' }).click();
+  const cards = page.getByTestId('furniture-card').getByLabel('Item label');
+  const values = await cards.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+  const name = cards.nth(values.indexOf('New Item'));
+  const press = (opts?: { position: { x: number; y: number } }) =>
+    isNarrow(page) ? name.tap(opts) : name.click(opts);
+  // The new card has stopped scrolling into view and glowing.
+  await animationsSettled(page);
+
+  await press();
+  await expect(name).toBeFocused();
+  await expect.poll(() => selection(name)).toEqual([0, 8, 8]);
+  await page.keyboard.type('Desk');
+  await expect(name).toHaveValue('Desk');
+
+  // Leave it and come back: selected again.
+  await name.blur();
+  await press();
+  await expect.poll(() => selection(name)).toEqual([0, 4, 4]);
+  if (!isNarrow(page)) {
+    // A click while in it places the caret. (A tap on a selection is the phone's own: Android and
+    // iOS show their edit menu over it.)
+    await press({ position: { x: 4, y: 6 } });
+    await expect
+      .poll(async () => {
+        const [start, end] = await selection(name);
+        return start === end;
+      })
+      .toBe(true);
+
+    // The plan's name too, when you rename it.
+    await page.getByTitle('Click to rename').click();
+    const plan = page.getByLabel('Floor plan name');
+    await expect(plan).toBeFocused();
+    await expect
+      .poll(async () => {
+        const [start, end, length] = await selection(plan);
+        return start === 0 && end === length && length > 0;
+      })
+      .toBe(true);
+  }
 });

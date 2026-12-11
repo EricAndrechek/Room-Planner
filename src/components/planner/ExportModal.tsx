@@ -133,7 +133,8 @@ export function ExportModal({
   );
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Export Floor Plan">
+    // An export under way is not cut short by a tap outside.
+    <Modal isOpen={isOpen} onClose={onClose} title="Export Floor Plan" keepOpen={busy !== null}>
       <div className="space-y-3">
         <p className="text-xs text-slate-500">
           A clean, to-scale drawing of your plan with dimensions and a scale bar — without the

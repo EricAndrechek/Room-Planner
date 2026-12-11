@@ -16,6 +16,7 @@ import { detectPlatform, toolbarHint } from '../../lib/shortcuts';
 import { feetToDisplay } from '../../core/units';
 import { areaText } from '../../lib/plans';
 import { useNow } from '../../hooks/useNow';
+import { useSelectOnFocus } from '../../hooks/useSelectOnFocus';
 import type { RoomDims, SaveStatus, UnitSystem } from '../../types';
 import type { NewPlanStart } from '../../hooks/useProjectActions';
 import { NewPlanMenu } from './NewPlanMenu';
@@ -59,6 +60,7 @@ interface HeaderProps {
 /** Top bar: plan name (click to rename), save status, undo/redo, zoom, export, share. */
 export function Header(props: HeaderProps) {
   const [editingName, setEditingName] = useState<string | null>(null);
+  const selectName = useSelectOnFocus();
   const now = useNow();
   const [platform] = useState(detectPlatform);
 
@@ -91,6 +93,7 @@ export function Header(props: HeaderProps) {
               type="text"
               value={editingName}
               onChange={(e) => setEditingName(e.target.value)}
+              {...selectName}
               onBlur={() => finishRename(true)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') finishRename(true);
