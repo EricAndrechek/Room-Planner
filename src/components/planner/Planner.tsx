@@ -16,6 +16,7 @@ import {
   nextCardSeq,
   type CardRef,
 } from '../../hooks/useCardHighlight';
+import { useFloorTap } from '../../hooks/useFloorTap';
 import {
   useFurnitureEditing,
   type DragFrame,
@@ -648,6 +649,13 @@ export function Planner({ store, initial }: PlannerProps) {
       canvas.focus({ preventScroll: true });
     }
   }, []);
+  /** Escape, or a tap on empty floor (issue #69): nothing selected, no corner either. */
+  const deselect = () => {
+    sel.clearSelection();
+    roomShape.clearCorner();
+    focusCanvas();
+  };
+  useFloorTap(containerRef, deselect);
 
   useKeyboardShortcuts(
     {
@@ -669,11 +677,7 @@ export function Planner({ store, initial }: PlannerProps) {
         requestAnimationFrame(focusCanvas);
         return true;
       },
-      deselect: () => {
-        sel.clearSelection();
-        roomShape.clearCorner();
-        focusCanvas();
-      },
+      deselect,
       nudge: (dirX, dirY, size) => {
         const step = nudgeStep(size, unitSystem);
         const handle = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(

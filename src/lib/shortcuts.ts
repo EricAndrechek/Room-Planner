@@ -84,7 +84,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         keys: () => [['I']],
         action: 'Set the selected piece aside (off the plan, kept for later)',
       },
-      { keys: () => [['Escape']], action: 'Deselect' },
+      { keys: () => [['Escape']], action: 'Deselect (so does a click on empty floor)' },
     ],
   },
   {

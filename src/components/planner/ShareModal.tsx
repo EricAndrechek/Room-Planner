@@ -203,7 +203,8 @@ export function ShareModal({ isOpen, onClose, plan, onImport, showQr }: ShareMod
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Share & Save Layout">
+    // A plan pasted to import is kept: a tap outside does not throw it away.
+    <Modal isOpen={isOpen} onClose={onClose} title="Share & Save Layout" keepOpen={!!importText}>
       <div className="space-y-6">
         <section aria-labelledby="handoff-heading" data-testid="handoff">
           <h4

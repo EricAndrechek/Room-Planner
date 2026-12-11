@@ -86,7 +86,13 @@ export function FileBrowserModal(props: FileBrowserModalProps) {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={close} title="My Floor Plans">
+    // A name being typed, or a plan pasted to import, is kept: a tap outside does not close it.
+    <Modal
+      isOpen={isOpen}
+      onClose={close}
+      title="My Floor Plans"
+      keepOpen={editing !== null || !!importText}
+    >
       <div className="space-y-4">
         {/* Action Bar */}
         <div className="flex flex-wrap gap-2 pb-3 border-b border-slate-200">
