@@ -53,7 +53,7 @@ A powerful, intuitive tool for planning room layouts with furniture, doors, and 
 ### 🔒 Privacy
 
 - **Your Plans Stay Local** - Floor plans are saved in your browser, not on a server; share links keep the layout in the URL fragment, which a browser does not send to the server
-- **Analytics You Can Turn Off** - Cookieless usage stats, error reports and session replays, plus a capped sample of anything that fails (a rejected size, a link or file that will not open) so it can be fixed; no accounts or profiles; opt out any time on the Help page ([privacy policy](https://room-planner.andrechek.com/privacy/))
+- **Analytics You Can Turn Off** - Usage stats, error reports and session replays, plus a capped sample of anything that fails (a rejected size, a link or file that will not open) so it can be fixed; no accounts or profiles; opt out any time on the Help page ([privacy policy](https://room-planner.andrechek.com/privacy/))
 
 ### 🤖 For AI Assistants
 
@@ -231,7 +231,7 @@ share links keep working because browsers carry the fragment across redirects. D
 
 ### Analytics
 
-Cookieless analytics, error tracking and session replays come from PostHog's web snippet
+Analytics, error tracking and session replays come from PostHog's web snippet
 (`src/components/PostHog.astro`), sent straight to PostHog US cloud
 (`us.i.posthog.com`); ad blockers may block it, which is accepted. Replays show what is typed
 into the planner's fields (sizes and names); password, email and phone inputs stay masked, and
