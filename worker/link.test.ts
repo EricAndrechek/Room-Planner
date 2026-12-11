@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { wallFrame } from '../src/core/geometry/walls';
 import { loadPlan } from '../src/core/load';
 import type { Plan } from '../src/core/schema';
-import { readPlanLink } from '../src/core/share/plan';
+import { planLinkFacts } from '../src/core/share/linkId';
+import { buildPlanUrl, readPlanLink } from '../src/core/share/plan';
 import { editablePlan } from '../src/lib/plans';
-import { planLink } from './link';
+import { editLink, planLink } from './link';
 
 const ORIGIN = 'https://room-planner.andrechek.com';
 
@@ -85,6 +86,26 @@ const opened = async (plan: Plan): Promise<Plan> => {
 };
 
 describe('edit links', () => {
+  it('editLink makes the very URL planLink makes, with the plan the link holds and its facts', async () => {
+    const plan = load({
+      version: 4,
+      unit: 'ft',
+      name: 'Den',
+      rooms: [{ id: 'r', outline: rect(5, 5, 12, 10) }],
+      items: [],
+    });
+    const made = await editLink(plan, ORIGIN);
+    expect(made.url).toBe(await planLink(plan, ORIGIN));
+    // Nothing added: the site, `/#s=` and the plan, exactly as the app's own links.
+    expect(made.url).toBe(await buildPlanUrl(`${ORIGIN}/`, made.plan, { compress: true }));
+    expect(made.url).toMatch(/^https:\/\/room-planner\.andrechek\.com\/#s=[A-Za-z0-9_-]+$/);
+    const e = editablePlan(plan);
+    expect(e.ok && made.plan).toEqual(e.ok && e.plan);
+    // Its plan's facts, from the one compact form the link was made of.
+    expect(made.facts).toEqual(planLinkFacts(made.plan));
+    expect(made.facts).toMatchObject({ plan_version: 4, name_length: 3 });
+  });
+
   it('are compact v4 links on the given site that open as the same plan', async () => {
     const plan = load({
       version: 4,

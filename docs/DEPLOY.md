@@ -290,6 +290,12 @@ needs no setup.
 ## 4. App requirements
 
 `src/components/PostHog.astro` initialises PostHog with `api_host: "https://us.i.posthog.com"`; the CSP must allow `https://*.posthog.com`.
+It also sets a 2-hour session idle timeout (`session_idle_timeout_seconds: 7200`; the SDK accepts
+60 to 36,000), and its `before_send` adds the page's own properties to each event: `display_mode`
+and `in_app` on every page, and on the planner its screen state (`src/hooks/useScreenState.ts`).
+They live in the page's memory (`window.rpPageProps`), never in PostHog's storage, so they cannot
+reach another page or one that Back restores. The inline script's CSP hash is computed at build
+(`scripts/csp-hashes.mjs`).
 The CSP lives in `public/_headers` (rationale in the comment there).
 
 ### Service worker updates

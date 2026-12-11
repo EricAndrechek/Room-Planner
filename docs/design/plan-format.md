@@ -802,8 +802,10 @@ rectangular plans through a server link and `readPlanLink`, a unit test does the
 room, two rooms and a rectangle away from the origin, and e2e tests open a one-room and a two-room
 server link in the app and compare what the editor stored.
 
-Link source attribution (`share_link_opened` with `source: 'mcp'`): TODO, now that PR 5 has
-merged: append `&src=mcp` in `planLink` and read it in `boot.ts`.
+Link source attribution: by link id since 2026-12-11 (section 7, "Analytics"), with nothing added
+to the link, so its URL is byte for byte what it was. `create_plan`, `read_plan` and
+`/api/plan/link` report the `link_id` of the link they make; `share_link_opened` reports the
+`link_id` of the link it opened, and the Share dialog's `handoff_*` events the `link_id` they sent.
 
 ### The plan viewer (MCP Apps)
 
@@ -1043,23 +1045,23 @@ supportedProtocolVersions }`, which lists 2026-07-28 and the 2025-era revisions.
 
 ### Privacy statement
 
-For `/agents/`, the help page and the FAQ (the server card's description is capped at 100
+For `/agents/`, the help page and llms.txt (the server card's description is capped at 100
 characters):
 
 > The MCP server processes each plan in memory to answer the request and then discards it. It has
-> no accounts and no database. For usage analytics it sends PostHog the tool name, whether the
-> call worked, the plan's size and issue counts, the client app's name, the request's headers
-> (such as the user agent and language, never credentials), its IP address and Cloudflare's
-> location and network data for it, like the website's own analytics. A call that works records
-> no plan content, names or links. A call that fails also records what failed, so the server can
-> be fixed: which fields were wrong, the values received in them, and the input itself (the plan
-> or link the assistant sent), cut to 2,000 characters. A plan link it returns holds the whole
-> plan in the part of the URL after `#`, which a browser does not send to the server when the
-> link is opened.
+> no accounts and no database. A plan link it returns holds the whole plan in the part of the URL
+> after `#`, which a browser does not send to the server when the link is opened. It keeps usage
+> analytics, described in the privacy policy.
+
+Since 2026-12-11 the pages assistants read carry one sentence on analytics and a link to
+`/privacy/`, which says what the server records (`MCP_ANALYTICS` in `src/pages/privacy.astro`,
+after the first three sentences above): the project is open source, so the code is the detailed
+account, and the policy stays brief, general and true.
 
 `llms.txt` and the FAQ said plans are never uploaded. PR 4 changes that to: never uploaded by the
 app; sent to the MCP server only when an AI assistant is asked to use it (footer, home page, FAQ,
-help and llms.txt; the statement above is `MCP_PRIVACY` in `src/lib/site.ts`). Since 2026-12-08
+help and llms.txt; the statement above is `MCP_PRIVACY` in `src/lib/site.ts`, and its first
+three sentences `MCP_HANDLING`). Since 2026-12-08
 the pages say "saved in your browser, not on a server" instead of "never uploaded": session
 replays show the plan and what is typed, and a failure is reported with a capped sample of what
 failed (`src/lib/diagnostics.ts`), so "never" was no longer exact. `/privacy/` lists all of it.
@@ -1073,7 +1075,11 @@ own Worker metrics.
 - **Events:** `mcp_initialize` (2025-era `initialize`, or `server/discover`), `mcp_tool_called`
   (`tool`, `ok`, `error_kind` from a fixed list (`invalid_plan`, `unsupported_plan`,
   `damaged_link`, ...), `issues_error` / `issues_warning` / `issues_info`, `issue_codes`,
-  `rooms`, `items`, `unit`, `duration_ms`), `mcp_resource_read` (`uri`), `mcp_rate_limited`. Every
+  `rooms`, `items`, `unit`, `duration_ms`; since 2026-12-11 a call that made an edit link adds
+  its link's facts (below) and `origin: 'mcp'`, and `read_plan` adds `read_link_id`,
+  `read_link_kind`, `read_link_length`, `read_payload_length` and `read_plan_version` for the link
+  it read; `api_called` does the same with `origin: 'api'`), `mcp_resource_read` (`uri`),
+  `mcp_rate_limited`. Every
   event carries `client_name` / `client_version` (from `clientInfo`: on `initialize`, and on every
   2026-07-28 request; 2025-era tool calls do not name their client), `client_kind`, `protocol`,
   `ua_family` (a coarse class such as `claude`, `openai`, `node`; never the raw user agent),
@@ -1109,6 +1115,22 @@ own Worker metrics.
   `input_sample`. The caps are in `src/core/sample.ts`.
 - **Never sent:** the denied headers, and, for a call that works, plan content, names, labels,
   coordinates or links. `$process_person_profile: false`: no person profiles.
+- **Link facts** (`src/core/share/linkId.ts`, since 2026-12-11), computed the same way by the
+  Worker and by the planner (`share_dialog_opened`, the `handoff_*` events, `share_link_opened`,
+  `share_link_failed`), never the link or the name:
+  - `link_id`: the first 12 hex digits of the SHA-256 of the text in the link that holds the plan
+    (percent-encoding undone). It cannot be turned back into the link; it matches a known link, so
+    an open in the planner can be traced to the tool call, the Share dialog's hand-off or a
+    hand-written link.
+  - `link_kind` (`s`, `j`, `p`, `plan`, `config`), `link_length` (the whole URL) and
+    `payload_length` (the text that holds the plan), in characters.
+  - Once the plan is known: `plan_json_length` (its compact JSON before compression, so
+    `payload_length / plan_json_length` is the link's compression ratio), `plan_version` (the
+    format version the link carried; a link that failed to read reports it when it could be told)
+    and `name_length` (also in the plan summary).
+  - `share_dialog_opened` was called `share_link_created` until 2026-12-11, when it carried only
+    `compressed`; since then it also has `origin`, the link facts and the plan summary. A query
+    over older data takes both names. The `handoff_*` events are the sends.
 - **Identity:** a host-provided anonymous id when there is one, hashed and prefixed by its source:
   ChatGPT's `_meta["openai/subject"]` (`chatgpt_…`), else its `_meta["openai/session"]`
   (`chatgptsession_…`), else an `Mcp-Session-Id` header (`mcpsession_…`; this stateless server
@@ -1123,10 +1145,10 @@ own Worker metrics.
 - **Dashboards:** "Room Planner MCP" in PostHog (calls per day by tool and by client, error rate,
   issues per plan, location by client kind), and an MCP row on "Room Planner overview". No
   alerts.
-- **Later:** link attribution (`&src=mcp` on server-made links and the viewer's button, read by the
-  app into `share_link_opened` as its `source`) needs `boot.ts`, which PR 5 owns. TODO after PR 5
-  merges: append it in `planLink` and read it in boot. WebMCP (PR 10) runs in the page, so its
-  analytics will be client-side, through `src/lib/analytics.ts`.
+- **Link attribution:** by link id since 2026-12-11 (above), with nothing added to the link: a
+  `share_link_opened` whose `link_id` a tool call or `api_called` reported was made by an agent,
+  and one whose `link_id` a `handoff_*` event reported was sent that way. WebMCP (PR 10) runs in
+  the page, so its analytics are client-side, through `src/lib/analytics.ts`.
 
 ### Versioning the tool API
 

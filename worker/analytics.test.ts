@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { linkRef } from '../src/core/share/linkId';
 import { buildEvents, clientKind, environmentOf, identify, uaFamily } from './analytics';
 import { handleMcp, type Env } from './http';
 import { planLink } from './link';
@@ -204,7 +205,7 @@ describe('MCP usage analytics', () => {
     });
   });
 
-  // The privacy contract (src/pages/privacy.astro, MCP_PRIVACY): a call that FAILS also records
+  // The privacy contract (src/pages/privacy.astro, MCP_ANALYTICS): a call that FAILS also records
   // what failed, so the server can be fixed; nothing beyond these capped properties.
   it('a failed call says which fields were wrong, what was received there and what was sent', async () => {
     const plan = {
@@ -372,6 +373,50 @@ describe('MCP usage analytics', () => {
     });
     expect(sent[0]!.body).not.toContain('Grandmas');
     expect(sent[0]!.body).not.toContain('#s=');
+  });
+
+  it('names the link a call made, and the link read_plan read, by id, lengths and version', async () => {
+    const link = await planLinkFor(bedroom);
+    const ref = (await linkRef(link))!;
+    const made = JSON.parse((await run(callTool('create_plan', { plan: bedroom }))).sent[0]!.body)
+      .batch[0];
+    expect(made.properties).toMatchObject({
+      link_id: ref.link_id,
+      link_kind: 's',
+      link_length: link.length,
+      payload_length: ref.payload_length,
+      plan_version: 4,
+      name_length: 'Secret Bedroom Name'.length,
+      origin: 'mcp',
+    });
+    // The compact JSON is longer than the deflated payload: its ratio is the compression.
+    expect(made.properties.plan_json_length).toBeGreaterThan(ref.payload_length);
+    expect(made.properties).not.toHaveProperty('read_link_id');
+    const api = JSON.parse((await run({ plan: bedroom }, { path: '/api/plan/link' })).sent[0]!.body)
+      .batch[0];
+    expect(api.properties).toMatchObject({ link_id: ref.link_id, link_kind: 's', origin: 'api' });
+    // read_plan: the link it was given, and the fresh link it returns.
+    const given = `https://room-planner.andrechek.com/#p=ft;room:Den:10x9`;
+    const { sent } = await run(callTool('read_plan', { url: given }));
+    const read = JSON.parse(sent[0]!.body).batch[0];
+    expect(read.properties).toMatchObject({
+      read_link_id: (await linkRef(given))!.link_id,
+      read_link_kind: 'p',
+      read_link_length: given.length,
+      read_payload_length: 'ft;room:Den:10x9'.length,
+      read_plan_version: 4,
+      link_kind: 's',
+      origin: 'mcp',
+    });
+    expect(read.properties.link_id).toMatch(/^[0-9a-f]{12}$/);
+    for (const secret of ['Den', 'Secret', 'Grandmas']) {
+      expect(sent[0]!.body).not.toContain(secret);
+    }
+    // A call that made no link names none.
+    const check = JSON.parse((await run(callTool('check_layout', { plan: bedroom }))).sent[0]!.body)
+      .batch[0];
+    expect(check.properties).not.toHaveProperty('link_id');
+    expect(check.properties).not.toHaveProperty('origin');
   });
 
   it('reports initialize with the client name and version, and resource reads', async () => {

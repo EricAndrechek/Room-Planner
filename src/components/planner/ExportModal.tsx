@@ -4,7 +4,8 @@ import { captureError, track } from '../../lib/analytics';
 import { exportFailureProps } from '../../lib/diagnostics';
 import { defaultPaper, type Paper } from '../../lib/export/paper';
 import type { PlanInput } from '../../lib/export/exportPlan';
-import { doorsOf, shownPieces, windowsOf } from '../../lib/plans';
+import { planProps } from '../../lib/insights';
+import { shownPieces } from '../../lib/plans';
 import type { Plan, UnitSystem } from '../../types';
 import { Modal } from './Modal';
 
@@ -33,13 +34,22 @@ interface ExportModalProps {
   plan: Plan;
   unitSystem: UnitSystem;
   projectName: string;
+  /** Plans saved on this device (analytics). */
+  projects?: number;
 }
 
 /**
  * "Export" dialog: download the plan as PNG or PDF, or print it. Also keeps a
  * clean, printable plan ready for the browser's own Print command.
  */
-export function ExportModal({ isOpen, onClose, plan, unitSystem, projectName }: ExportModalProps) {
+export function ExportModal({
+  isOpen,
+  onClose,
+  plan,
+  unitSystem,
+  projectName,
+  projects,
+}: ExportModalProps) {
   const [paper, setPaper] = useState<Paper>(() => defaultPaper(navigator.language));
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,12 +77,12 @@ export function ExportModal({ isOpen, onClose, plan, unitSystem, projectName }: 
     setBusy(action);
     setError(null);
     const input: PlanInput = { ...inputRef.current, date: new Date() };
+    // The plan in counts and sizes (units, rooms, doors, windows...; its name as the project is
+    // named now, which the plan here may lag), and the pieces drawn.
+    const named = { ...plan, name: projectName };
     const props = {
-      units: unitSystem,
+      ...planProps(named, { projects, unitSystem }),
       items: shownPieces(plan).length,
-      doors: plan.rooms.reduce((n, r) => n + doorsOf(r).length, 0),
-      windows: plan.rooms.reduce((n, r) => n + windowsOf(r).length, 0),
-      rooms: plan.rooms.length,
     };
     try {
       const m = await loadExport();

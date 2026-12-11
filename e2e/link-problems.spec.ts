@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { storedDims, storedPlans } from './storage';
@@ -129,7 +130,11 @@ test('a link and a paste that fail are reported with a sample; ones that work ar
       stage: 'decode',
       source: 'share',
       problem: 'damaged',
+      // The link's id: SHA-256 of the text after `#s=` (src/core/share/linkId.ts), never the link.
+      link_id: createHash('sha256').update('A'.repeat(3000)).digest('hex').slice(0, 12),
+      link_kind: 's',
       link_length: new URL(page.url()).href.length,
+      payload_length: 3000,
       link_sample: damaged.slice(1, 2001),
     },
   ]);
