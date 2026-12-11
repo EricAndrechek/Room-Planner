@@ -1,8 +1,9 @@
 // Builds dist/llms-full.txt (https://llmstxt.org): the text of the help page, FAQ and guides as
 // Markdown, converted from the built HTML so it can never drift from what the pages say. Then the
 // discovery files made from the build (scripts/discovery.mjs): the Markdown twins, the API catalog,
-// security.txt, the AI catalog (ai-catalog.json, ard.json), the static copy of the MCP server card,
-// the Agent Skills index (with the digest of the built SKILL.md), poppy.json and the search index.
+// security.txt, the AI catalog (ai-catalog.json, ard.json), the static copy of the MCP server card
+// and /.well-known/mcp.json, the Agent Skills index (with the digest of the built SKILL.md),
+// poppy.json and the search index.
 // Runs as an Astro integration after the build (astro.config.mjs).
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,6 +17,7 @@ import {
   aiCatalog,
   apiCatalog,
   markdownPath,
+  mcpWellKnown,
   poppy,
   searchPointers,
   securityTxt,
@@ -54,6 +56,9 @@ const DISCOVERY_HEADERS = (mdPaths) =>
       '  Access-Control-Allow-Headers: Content-Type, If-None-Match',
       '  Access-Control-Expose-Headers: ETag',
     ]),
+    ...rule(PATHS.mcpWellKnown, 'application/json'),
+    // Written by Astro (src/pages/.well-known/agents.json.ts), from the OpenAPI document.
+    ...rule(PATHS.agentsJson, 'application/json'),
     ...rule(PATHS.agentSkills, 'application/json'),
     ...rule(PATHS.skill, 'text/markdown; charset=utf-8'),
     ...rule(PATHS.poppy, 'application/json'),
@@ -217,6 +222,7 @@ export function llmsFull() {
         writeJson(dist, PATHS.ard, catalog);
         writeJson(dist, PATHS.agentSkills, agentSkillsIndex(skillDigest));
         writeJson(dist, PATHS.serverCardWellKnown, serverCard(origin, SUPPORTED_PROTOCOL_VERSIONS));
+        writeJson(dist, PATHS.mcpWellKnown, mcpWellKnown(origin, SUPPORTED_PROTOCOL_VERSIONS));
         writeJson(dist, PATHS.poppy, poppy(origin));
 
         // /.well-known/api-catalog and security.txt, and their headers.

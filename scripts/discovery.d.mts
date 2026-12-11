@@ -15,6 +15,8 @@ export declare const PATHS: {
   mcp: string;
   serverCard: string;
   serverCardWellKnown: string;
+  mcpWellKnown: string;
+  agentsJson: string;
   openapi: string;
   planSchema: string;
   api: string;
@@ -51,6 +53,13 @@ export interface ServerCard {
   remotes: { type: 'streamable-http'; url: string; supportedProtocolVersions: string[] }[];
 }
 export declare function serverCard(origin: string, sdkVersions: readonly string[]): ServerCard;
+export interface McpWellKnown extends ServerCard {
+  serverInfo: { name: string; title: string; version: string };
+  url: string;
+  transport: { type: 'streamable-http'; endpoint: string };
+  authentication: { required: false };
+}
+export declare function mcpWellKnown(origin: string, sdkVersions: readonly string[]): McpWellKnown;
 export declare const SKILL: { name: string; description: string };
 export declare function agentSkillsIndex(skillDigest: string): {
   $schema: string;

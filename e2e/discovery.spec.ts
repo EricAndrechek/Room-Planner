@@ -278,6 +278,56 @@ test('the server card agrees with server.json, at /mcp/server-card and /.well-kn
   );
 });
 
+test('/.well-known/mcp.json is the server card, with the endpoint where older scanners look', async ({
+  request,
+}) => {
+  const r = await request.get(PATHS.mcpWellKnown);
+  expect(r.status()).toBe(200);
+  expectHeaders(r, /^application\/json/);
+  const doc = await r.json();
+  // The server card itself, from the same source, so the two never drift.
+  const card = await (await request.get(PATHS.serverCardWellKnown)).json();
+  expect(doc).toMatchObject(card);
+  // ...plus the fields of the SEP-1649 drafts: who it is, where to connect, no sign-in.
+  const endpoint = `${site}${PATHS.mcp}`;
+  expect(doc.serverInfo).toEqual({
+    name: server.name,
+    title: server.title,
+    version: server.version,
+  });
+  expect(doc.url).toBe(endpoint);
+  expect(doc.transport).toEqual({ type: 'streamable-http', endpoint });
+  expect(doc.authentication).toEqual({ required: false });
+});
+
+test('/.well-known/agents.json describes the REST API as flows over the served OpenAPI', async ({
+  request,
+}) => {
+  const r = await request.get(PATHS.agentsJson);
+  expect(r.status()).toBe(200);
+  expectHeaders(r, /^application\/json/);
+  const doc = await r.json();
+  expect(doc.agentsJson).toBe('0.1.0');
+  expect(doc.sources).toEqual([expect.objectContaining({ path: `${site}${PATHS.openapi}` })]);
+  // Every operation it calls, and every schema it points at, is in the /openapi.json served.
+  const spec = await (await request.get(PATHS.openapi)).json();
+  expect(doc.info.version).toBe(spec.info.version);
+  const ops = Object.values(spec.paths as Record<string, Record<string, { operationId: string }>>)
+    .flatMap((p) => Object.values(p).map((o) => o.operationId))
+    .sort();
+  const called = (doc.flows as { actions: { operationId: string }[] }[])
+    .flatMap((f) => f.actions.map((a) => a.operationId))
+    .sort();
+  expect(called).toEqual(ops);
+  const refs = [...JSON.stringify(doc.flows).matchAll(/"\$ref":"([^"]+)"/g)].map((m) => m[1]!);
+  expect(refs.length).toBeGreaterThan(0);
+  for (const ref of refs) {
+    const [url, pointer] = ref.split('#');
+    expect(url).toBe(`${site}${PATHS.openapi}`);
+    expect(spec.components.schemas).toHaveProperty(pointer!.split('/').pop()!);
+  }
+});
+
 test('the Agent Skills index (RFC v0.2.0) lists the room-planner skill with its digest', async ({
   request,
 }) => {

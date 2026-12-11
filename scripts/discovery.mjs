@@ -1,10 +1,11 @@
 // Discovery for agents (docs/DEPLOY.md, "Discovery for agents"): the one place that decides which
 // pages have a Markdown twin, and what the discovery files say: /.well-known/api-catalog,
-// security.txt, the AI catalog (ai-catalog.json and ard.json), the MCP server card, the Agent
-// Skills index, poppy.json and the Search for Agents pointers. Used by the build
-// (scripts/llms-full.mjs), the page head (src/layouts/Base.astro), robots.txt, the Worker, IndexNow
-// and the discovery e2e, so the URLs and versions in every file come from the same place: the site
-// origin (astro.config.mjs SITE_URL) and server.json.
+// security.txt, the AI catalog (ai-catalog.json and ard.json), the MCP server card (also as
+// /.well-known/mcp.json), the Agent Skills index, poppy.json and the Search for Agents pointers
+// (/.well-known/agents.json is built from the OpenAPI document: src/lib/agentsJson.ts).
+// Used by the build (scripts/llms-full.mjs), the page head (src/layouts/Base.astro), robots.txt,
+// the Worker, IndexNow and the discovery e2e, so the URLs and versions in every file come from the
+// same place: the site origin (astro.config.mjs SITE_URL) and server.json.
 import serverJson from '../server.json' with { type: 'json' };
 
 /** server.json: the MCP server's name, version and repository, everywhere they are shown. */
@@ -40,6 +41,8 @@ export const PATHS = {
   mcp: '/mcp',
   serverCard: '/mcp/server-card',
   serverCardWellKnown: '/.well-known/mcp/server-card.json',
+  mcpWellKnown: '/.well-known/mcp.json',
+  agentsJson: '/.well-known/agents.json',
   openapi: '/openapi.json',
   planSchema: '/plan.schema.json',
   api: '/api/',
@@ -171,6 +174,26 @@ export function serverCard(origin, sdkVersions) {
         supportedProtocolVersions: [MODERN_PROTOCOL_VERSION, ...sdkVersions],
       },
     ],
+  };
+}
+
+/**
+ * `/.well-known/mcp.json`, which MCP directory crawlers and agent-readiness scanners probe (the path
+ * of the SEP-1649 drafts that became the Server Card). The server card itself, so the two never
+ * drift, plus the fields those drafts used and some scanners still read: `serverInfo`, the endpoint
+ * (`url`, `transport`) and `authentication` (none). Descriptive only, like the card.
+ * @param {string} origin
+ * @param {readonly string[]} sdkVersions
+ */
+export function mcpWellKnown(origin, sdkVersions) {
+  const card = serverCard(origin, sdkVersions);
+  const [remote] = card.remotes;
+  return {
+    ...card,
+    serverInfo: { name: card.name, title: card.title, version: card.version },
+    url: remote.url,
+    transport: { type: remote.type, endpoint: remote.url },
+    authentication: { required: false },
   };
 }
 
