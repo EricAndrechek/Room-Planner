@@ -45,6 +45,12 @@ async function seed(
   await page.waitForSelector('html[data-planner-ready]');
   await page.waitForTimeout(700);
   await viewPlan(page);
+  if (isNarrow(page)) {
+    // The sheet has come down and the plan re-fitted to the larger view: a re-fit after a badge
+    // is pressed would pan away the explanation it had brought into view (slower CI runners).
+    await animationsSettled(page);
+    await page.waitForTimeout(300);
+  }
 }
 
 const popover = (page: Page) => page.getByTestId('warning-popover');
