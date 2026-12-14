@@ -81,7 +81,7 @@ import { Header } from './Header';
 import { pieceName, SelectionToolbar, type PieceAction } from './PieceActions';
 import { SetAsideList } from './SetAsideList';
 import { PwaNotices } from './PwaNotices';
-import { PopoverRootContext } from './PopoverRoot';
+import { PlannerContexts } from './unitsAdoption';
 import { RoomCanvas } from './RoomCanvas';
 import { RoomSetupPanel } from './RoomSetupPanel';
 import { ShareModal } from './ShareModal';
@@ -102,6 +102,14 @@ const CHIPS_INSET = 48;
 const TAP_SLOP_PX = 8;
 /** How long an Undo offer stays (ms). */
 const UNDO_MS = 8000;
+/** A unit system in the "Now measuring in …" notice. */
+const UNIT_WORDS: Record<UnitSystem, string> = {
+  'ft-in': 'feet and inches',
+  ft: 'feet',
+  in: 'inches',
+  m: 'meters',
+  cm: 'centimeters',
+};
 /** ...and the zoom pill and Snap chip ride this far above the sheet (px, with their gap). */
 const FLOATING_ROW_INSET = 60;
 const NO_INSETS: ViewInsets = { top: 0, bottom: 0 };
@@ -134,6 +142,9 @@ export function Planner({ store, initial }: PlannerProps) {
   const doors = doorsOf(room);
   const windows = windowsOf(room);
   const [unitSystem, setUnitSystem] = useState<UnitSystem>(initial.unitSystem);
+  // Whether this plan's units were chosen; until they are, a size typed with its unit (84") makes
+  // the plan show that unit (adoptUnits).
+  const [unitsChosen, setUnitsChosen] = useState(initial.unitsChosen);
   const [designMode, setDesignMode] = useState<DesignMode>(initial.designMode);
 
   // Phones (below md): the editor is a bottom sheet over the plan, at peek, half or full height.
@@ -233,7 +244,7 @@ export function Planner({ store, initial }: PlannerProps) {
     initialProjectId: initial.currentProjectId,
     initialSaved: initial.saveStatus === 'saved',
     initialSavedAt: initial.lastSavedAt,
-    doc: { plan, designMode, unitSystem },
+    doc: { plan, designMode, unitSystem, unitsChosen },
   });
   const projectName = projects.currentProject?.plan.name ?? 'Untitled';
   /** The plan as it is stored, shared and exported: with its name and display units. */
@@ -249,8 +260,8 @@ export function Planner({ store, initial }: PlannerProps) {
   // --- Persistence of the working state ---------------------------------------------
   useEffect(() => void store.saveWorking(doc), [store, doc]);
   useEffect(
-    () => void store.saveUi({ currentPlanId: projects.currentProjectId, designMode }),
-    [store, projects.currentProjectId, designMode],
+    () => void store.saveUi({ currentPlanId: projects.currentProjectId, designMode, unitsChosen }),
+    [store, projects.currentProjectId, designMode, unitsChosen],
   );
   // Storage full or blocked: the plan stays in this tab only. Said once.
   const [storageFailed, setStorageFailed] = useState(() => store.hasFailed());
@@ -309,9 +320,38 @@ export function Planner({ store, initial }: PlannerProps) {
     (units: UnitSystem) => {
       if (units === unitSystem) return;
       setUnitSystem(units);
+      setUnitsChosen(true);
       track('units_changed', { to: units });
     },
     [unitSystem],
+  );
+
+  /**
+   * A size was typed with a unit the plan does not show (84" in feet & inches). While the plan's
+   * units were never chosen, it takes that unit, says so with Undo, and counts as chosen.
+   */
+  const adoptUnits = useCallback(
+    (to: UnitSystem): boolean => {
+      if (unitsChosen || to === unitSystem) return false;
+      const from = unitSystem;
+      setUnitSystem(to);
+      setUnitsChosen(true);
+      track('units_adopted', { from, to });
+      showNotice({
+        key: 'units-adopted',
+        message: `Now measuring in ${UNIT_WORDS[to]}`,
+        timeoutMs: UNDO_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            setUnitSystem(from);
+            dismissNotice('units-adopted');
+          },
+        },
+      });
+      return true;
+    },
+    [unitsChosen, unitSystem, showNotice, dismissNotice],
   );
 
   // --- Undo / redo -----------------------------------------------------------------
@@ -542,8 +582,10 @@ export function Planner({ store, initial }: PlannerProps) {
     projects,
     designMode,
     unitSystem,
+    unitsChosen,
     setDesignMode,
     setUnitSystem,
+    setUnitsChosen,
     setSelection,
     closeFiles: () => setFilesOpen(false),
   });
@@ -1123,7 +1165,7 @@ export function Planner({ store, initial }: PlannerProps) {
     toastBottom === null ? undefined : ({ '--toast-bottom': `${toastBottom}px` } as CSSProperties);
 
   return (
-    <PopoverRootContext value={popoverRoot}>
+    <PlannerContexts popoverRoot={popoverRoot} adoptUnits={adoptUnits}>
       <div
         className="flex flex-col h-full bg-slate-50 text-slate-800 font-sans overflow-hidden relative"
         style={rootStyle}
@@ -1514,6 +1556,6 @@ export function Planner({ store, initial }: PlannerProps) {
           />
         )}
       </div>
-    </PopoverRootContext>
+    </PlannerContexts>
   );
 }

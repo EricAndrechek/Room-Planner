@@ -637,6 +637,58 @@ describe('opening share links at boot', () => {
   });
 });
 
+describe("whether a plan's units were chosen", () => {
+  it('a first visit: not chosen, and stays so after a reload', () => {
+    const s = createMemoryStorage();
+    expect(bootFromStorage(createPlanStore(s), NOW).unitsChosen).toBe(false);
+    expect(json(s, KEYS.ui)).toMatchObject({ unitsChosen: false });
+    expect(bootFromStorage(createPlanStore(s), LATER).unitsChosen).toBe(false);
+  });
+
+  it('a returning visitor from before (no flag anywhere): chosen', () => {
+    const s = fixture(originalStorage);
+    expect(bootFromStorage(createPlanStore(s), NOW).unitsChosen).toBe(true);
+    expect(bootFromStorage(createPlanStore(s), LATER).unitsChosen).toBe(true);
+  });
+
+  it("the working plan's flag is saved with the ui state, and the saved plan's with it", () => {
+    const s = createMemoryStorage();
+    const store = createPlanStore(s);
+    const state = bootFromStorage(store, NOW);
+    const project = createProject('Mine', state.plan, NOW, 'room-setup', false);
+    expect(project.ui).toEqual({ designMode: 'room-setup', unitsChosen: false });
+    store.savePlans([project]);
+    store.saveUi({ currentPlanId: project.id, designMode: 'room-setup', unitsChosen: true });
+    expect(createPlanStore(s).load(LATER).unitsChosen).toBe(true);
+    // Without the ui state's flag, the current saved plan's says.
+    s.setItem(KEYS.ui, JSON.stringify({ currentPlanId: project.id, designMode: 'room-setup' }));
+    expect(createPlanStore(s).load(LATER).unitsChosen).toBe(false);
+    // Saving the ui state without a flag keeps the stored one.
+    store.saveUi({ currentPlanId: project.id, designMode: 'furniture', unitsChosen: true });
+    store.saveUi({ currentPlanId: project.id, designMode: 'furniture' });
+    expect(json(s, KEYS.ui)).toMatchObject({ unitsChosen: true });
+  });
+
+  it("a link that carries units counts as chosen; one without keeps the device's", async () => {
+    const withUnits = await buildPlanUrl(
+      'https://example.com/',
+      withDoc(starterPlan(), 'Shared', 'cm'),
+    );
+    const s1 = createMemoryStorage();
+    const opened = await boot(withUnits, createPlanStore(s1), NOW);
+    expect(opened.state.unitsChosen).toBe(true);
+    expect(opened.state.projects[0]!.ui?.unitsChosen).toBe(true);
+    expect(createPlanStore(s1).load(LATER).unitsChosen).toBe(true);
+
+    const s2 = createMemoryStorage();
+    const store = createPlanStore(s2);
+    const before = bootFromStorage(store, NOW);
+    const plan = { ...starterPlan(), settings: undefined };
+    const { state } = applySharedLink(before, { plan, name: 'Bare' }, store, LATER);
+    expect(state.unitsChosen).toBe(false);
+  });
+});
+
 describe('splitJsonArray', () => {
   it('gives each element as written', () => {
     const text = ' [ {"a":"],[}{\\"x"} ,\n 1.50, "s,t" ,[1,[2]] ,null]  ';

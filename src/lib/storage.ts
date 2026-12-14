@@ -3,9 +3,13 @@
  *
  * The app reads and writes these keys:
  *
- *   room-planner-plans     JSON [{ id, createdAt, updatedAt, ui: { designMode }, plan }]
+ *   room-planner-plans     JSON [{ id, createdAt, updatedAt, ui: { designMode, unitsChosen }, plan }]
  *   room-planner-working   JSON Plan: the plan being edited (in feet, with its name and units)
- *   room-planner-ui        JSON { currentPlanId, designMode, legacy: { migratedAt, fingerprint } }
+ *   room-planner-ui        JSON { currentPlanId, designMode, unitsChosen, legacy: { migratedAt,
+ *                          fingerprint } }
+ *
+ * `unitsChosen` (per plan, and for the working plan) is false while a plan's units were never
+ * chosen: a size typed with another unit then switches the plan to it. Missing means chosen.
  *   room-planner-schema    "2"
  *   room-planner-backup    JSON { at, raw: { plans, working } }: the raw strings, before the first
  *                          write that replaces a plan stored in an older format (one generation)
@@ -386,6 +390,11 @@ export interface PersistedState {
   /** Nothing was stored yet: a first visit on this device. */
   firstVisit: boolean;
   /**
+   * The working plan's units were chosen: in the units setting, by opening a plan with units (a
+   * link, a file), or taken from a size typed with its unit. False for a first visit's plan.
+   */
+  unitsChosen: boolean;
+  /**
    * The working plan in storage cannot be opened by this build (made by a newer Room Planner, or
    * using what its editor cannot show): it is left alone and never written over this session.
    */
@@ -397,6 +406,8 @@ export interface PersistedState {
 export interface UiState {
   currentPlanId: string | null;
   designMode: DesignMode;
+  /** Whether the working plan's units were chosen (`PersistedState.unitsChosen`). */
+  unitsChosen?: boolean;
 }
 
 export interface SavedPlans {
@@ -581,7 +592,12 @@ export function createPlanStore(storage: StorageLike): PlanStore {
   const saveUi = (ui: UiState): boolean =>
     set(
       KEYS.ui,
-      JSON.stringify({ ...readUi(), currentPlanId: ui.currentPlanId, designMode: ui.designMode }),
+      JSON.stringify({
+        ...readUi(),
+        currentPlanId: ui.currentPlanId,
+        designMode: ui.designMode,
+        ...(ui.unitsChosen === undefined ? {} : { unitsChosen: ui.unitsChosen }),
+      }),
     );
 
   /** The first boot: the v3 keys into the new ones. */
@@ -617,6 +633,8 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       JSON.stringify({
         currentPlanId: current?.id ?? null,
         designMode: legacy.designMode,
+        // A first visit's plan has the default units, which nobody chose.
+        ...(legacy.firstVisit ? { unitsChosen: false } : {}),
         legacy: { migratedAt: iso, fingerprint: fingerprint(legacy.projectsRaw) },
       }),
     );
@@ -628,6 +646,7 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       projects,
       locked: [],
       firstVisit: legacy.firstVisit,
+      unitsChosen: !legacy.firstVisit,
       workingLocked: null,
       recovered: 0,
     };
@@ -737,6 +756,8 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       projects,
       locked,
       firstVisit: false,
+      unitsChosen:
+        typeof ui.unitsChosen === 'boolean' ? ui.unitsChosen : current?.ui?.unitsChosen !== false,
       workingLocked: lockedWorking,
       recovered: 0,
     };

@@ -92,7 +92,8 @@ const hasName = (data: unknown): boolean => {
 /**
  * Open a shared plan: it becomes the working plan, saved as its own project (named after the
  * sharer's plan) unless an identical project already exists, in which case that one is reopened.
- * Writes through to storage. The display units stay this device's.
+ * Writes through to storage. The display units stay this device's; a link that carries units
+ * counts as having chosen them (a size typed in another unit does not switch the plan).
  */
 export const applySharedLink = (
   state: BootState,
@@ -101,6 +102,7 @@ export const applySharedLink = (
   now: Date = new Date(),
 ): { state: BootState; createdProject: boolean } => {
   const duplicate = findDuplicateProject(state.projects, link.plan);
+  const unitsChosen = state.unitsChosen || !!link.plan.settings?.unitSystem;
 
   let projects: Project[] = state.projects;
   let locked = state.locked;
@@ -108,17 +110,19 @@ export const applySharedLink = (
   if (duplicate) {
     project = duplicate;
   } else {
-    project = createProject(link.name, withDoc(link.plan, link.name, state.unitSystem), now);
+    const doc = withDoc(link.plan, link.name, state.unitSystem);
+    project = createProject(link.name, doc, now, undefined, unitsChosen);
     ({ projects, locked } = store.savePlans([...projects, project]));
   }
   const plan = withDoc(project.plan, project.plan.name, state.unitSystem);
-  store.saveUi({ currentPlanId: project.id, designMode: state.designMode });
+  store.saveUi({ currentPlanId: project.id, designMode: state.designMode, unitsChosen });
   store.saveWorking(plan);
 
   return {
     state: {
       ...state,
       plan,
+      unitsChosen,
       projects,
       locked,
       currentProjectId: project.id,

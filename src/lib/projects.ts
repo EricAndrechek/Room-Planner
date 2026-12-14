@@ -23,13 +23,17 @@ export const createProject = (
   plan: Plan,
   now: Date = new Date(),
   designMode?: DesignMode,
+  unitsChosen?: boolean,
 ): Project => {
   const iso = now.toISOString();
   return {
     id: generateProjectId(now.getTime()),
     createdAt: iso,
     updatedAt: iso,
-    ui: designMode ? { designMode } : {},
+    ui: {
+      ...(designMode ? { designMode } : {}),
+      ...(unitsChosen === undefined ? {} : { unitsChosen }),
+    },
     plan: { ...plan, name },
   };
 };
@@ -44,13 +48,14 @@ export const updateProjectPlan = (
   plan: Plan,
   designMode: DesignMode,
   now: Date = new Date(),
+  unitsChosen?: boolean,
 ): Project[] =>
   projects.map((p) =>
     p.id === id
       ? {
           ...p,
           plan: { ...plan, name: p.plan.name },
-          ui: { ...p.ui, designMode },
+          ui: { ...p.ui, designMode, ...(unitsChosen === undefined ? {} : { unitsChosen }) },
           updatedAt: now.toISOString(),
         }
       : p,
