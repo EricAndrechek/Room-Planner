@@ -1,0 +1,563 @@
+{
+  "_comment": "Links and JSON export of every fixture, guide example and starting plan (src/core/testing/linkBaseline.ts: the #s= and #j= links, the #p= text, the JSON export box), as sha256 and length, written by main at a1ee7a1, before rugs. src/core/share/rugs.test.ts requires them byte for byte: a plan without a rug keeps every link it had.",
+  "cases": {
+    "0 v2-storage working": {
+      "s": {
+        "sha256": "752b795c6b1f6effd06da42661760044a49a7dff28a099c140099b112208be33",
+        "length": 201
+      },
+      "j": {
+        "sha256": "a540fb39d7403b6f105fa0602ced9ddb90552d9c4d6595deb2ef02e66646aac2",
+        "length": 269
+      },
+      "p": {
+        "sha256": "a5cf5b790133c5e9e4d6ada765c372cb235667a130c3307a47709bedf6a28538",
+        "length": 193
+      },
+      "json": {
+        "sha256": "51fb2ecfc0dca6c1a60e40d0ad22e2020a4f0c98ee892b7a5d81f294dbba8b44",
+        "length": 1585
+      }
+    },
+    "1 early-v3-storage working": {
+      "s": {
+        "sha256": "3780c82882dcdbb76e92de9551380b961241f4d96c9ac7bb2d979cc0c014ef62",
+        "length": 204
+      },
+      "j": {
+        "sha256": "97c760abf83e1d070db23a6b663bc81a3af4577f90649b2b36d3ff672365a306",
+        "length": 281
+      },
+      "p": {
+        "sha256": "b1dc05a586b3bb467bacadccd651742662f812bf928599a42836abf862507c34",
+        "length": 207
+      },
+      "json": {
+        "sha256": "e21b70021f9b67644b592eb00e10c438c282a0c8459f0cf9182903af2a6f31c9",
+        "length": 1783
+      }
+    },
+    "2 early-v3-storage project 0": {
+      "s": {
+        "sha256": "6cb4c9f85b7680eca5cdc26ec12f6e72cfe72d60c6cf78bb2c02283d036c4178",
+        "length": 204
+      },
+      "j": {
+        "sha256": "00a0735a7fcea1d3f26c5eeb72c464b7f24550a90b552927aab488418481f4be",
+        "length": 277
+      },
+      "p": {
+        "sha256": "b1dc05a586b3bb467bacadccd651742662f812bf928599a42836abf862507c34",
+        "length": 207
+      },
+      "json": {
+        "sha256": "2f3b66f6f4dc752c3773f9a65f71ca4a1c5a041c1584005746eeba24daaf5ce4",
+        "length": 1739
+      }
+    },
+    "3 original-storage working": {
+      "s": {
+        "sha256": "39e9eadcb3c111b57bbf288eb2cbcb8570c46369299c758579d91b6e5fa14672",
+        "length": 289
+      },
+      "j": {
+        "sha256": "c628befebe2fafcfab1489d0dab1d5fcb5b61fc184ea2baa923155ef63600810",
+        "length": 417
+      },
+      "p": {
+        "sha256": "daf7abea105b8fcc64b072ae19feb93282ac15ddca3262e7af624e0c4144ed3d",
+        "length": 251
+      },
+      "json": {
+        "sha256": "21300cd631f071087bb25dfbe7b9573cfede8f526a4d900b1290e3c240875518",
+        "length": 2246
+      }
+    },
+    "4 original-storage project 0": {
+      "s": {
+        "sha256": "39e9eadcb3c111b57bbf288eb2cbcb8570c46369299c758579d91b6e5fa14672",
+        "length": 289
+      },
+      "j": {
+        "sha256": "c628befebe2fafcfab1489d0dab1d5fcb5b61fc184ea2baa923155ef63600810",
+        "length": 417
+      },
+      "p": {
+        "sha256": "daf7abea105b8fcc64b072ae19feb93282ac15ddca3262e7af624e0c4144ed3d",
+        "length": 251
+      },
+      "json": {
+        "sha256": "21300cd631f071087bb25dfbe7b9573cfede8f526a4d900b1290e3c240875518",
+        "length": 2246
+      }
+    },
+    "5 doors-storage working": {
+      "s": {
+        "sha256": "edfeb32b0103f0c39c90ea23500c1f0741bf7e140124e128bc4ac5a83505317e",
+        "length": 402
+      },
+      "j": {
+        "sha256": "fe81e4d9aeee028e5781bdbb7c69ab720bcf6d84793c48602115d01ec6b47a29",
+        "length": 878
+      },
+      "p": {
+        "sha256": "bae75a501f57b99380244d57ebad9574c8ed6defbd892656093172475cc4daa9",
+        "length": 582
+      },
+      "json": {
+        "sha256": "dd87f55777375f64a924eb6ca28adec46382e42224df918fbbb4ff09c0a4421a",
+        "length": 4240
+      }
+    },
+    "6 doors-storage project 0": {
+      "s": {
+        "sha256": "edfeb32b0103f0c39c90ea23500c1f0741bf7e140124e128bc4ac5a83505317e",
+        "length": 402
+      },
+      "j": {
+        "sha256": "fe81e4d9aeee028e5781bdbb7c69ab720bcf6d84793c48602115d01ec6b47a29",
+        "length": 878
+      },
+      "p": {
+        "sha256": "bae75a501f57b99380244d57ebad9574c8ed6defbd892656093172475cc4daa9",
+        "length": 582
+      },
+      "json": {
+        "sha256": "dd87f55777375f64a924eb6ca28adec46382e42224df918fbbb4ff09c0a4421a",
+        "length": 4240
+      }
+    },
+    "7 link v2 ?config=": {
+      "s": {
+        "sha256": "b7da7ee0f8e6e9708d8c83e0d503c0a6dd6920f08658db3a5ebdfcc469c7a242",
+        "length": 204
+      },
+      "j": {
+        "sha256": "d72f6441504ef793ad6c26a1b1a280822ca2e2470c92d7bf7004b4fc71af6430",
+        "length": 274
+      },
+      "p": {
+        "sha256": "15efa768bbdc59d586c1caacdfcf91a2ed1f9e2fee8aead1de3a0b6eb19b123b",
+        "length": 208
+      },
+      "json": {
+        "sha256": "7f5c7c548f289fa6c50fdcb1fde4939661d47eae96d4d88b36945a87b101b427",
+        "length": 1738
+      }
+    },
+    "8 link early v3 ?config=": {
+      "s": {
+        "sha256": "180572a3631f515f7f91510c7ce1014091252619a35c233ed4b1fecae0ca2a4a",
+        "length": 198
+      },
+      "j": {
+        "sha256": "ef2daced7021c5ac69af6e6c5090e877390ec5c13d92f2694fc740fb49b65178",
+        "length": 272
+      },
+      "p": {
+        "sha256": "05f9c219b74c4e0ccf9cf0d9aba0a68d6f3db55d6e9b7091cdf782a18e4f6041",
+        "length": 203
+      },
+      "json": {
+        "sha256": "ed99cf9cd3cbacfe1b12a7c9337c25510dc024e335a8686beefad1f5ca1fae68",
+        "length": 1735
+      }
+    },
+    "9 link original ?config= ft-in": {
+      "s": {
+        "sha256": "39e9eadcb3c111b57bbf288eb2cbcb8570c46369299c758579d91b6e5fa14672",
+        "length": 289
+      },
+      "j": {
+        "sha256": "c628befebe2fafcfab1489d0dab1d5fcb5b61fc184ea2baa923155ef63600810",
+        "length": 417
+      },
+      "p": {
+        "sha256": "daf7abea105b8fcc64b072ae19feb93282ac15ddca3262e7af624e0c4144ed3d",
+        "length": 251
+      },
+      "json": {
+        "sha256": "21300cd631f071087bb25dfbe7b9573cfede8f526a4d900b1290e3c240875518",
+        "length": 2246
+      }
+    },
+    "10 link original ?config= m": {
+      "s": {
+        "sha256": "30dd377d00fc40ea646971d79fe75feb2d8d369e406728594d8e818debb898f6",
+        "length": 286
+      },
+      "j": {
+        "sha256": "70761ce838309305811e030f00df42609c6ff46ffdb7669677bf0fca320070dc",
+        "length": 412
+      },
+      "p": {
+        "sha256": "d239eecc0decb76ad82bd3aabea9d8f8095889e9bd1822564a37e047b0bf2645",
+        "length": 332
+      },
+      "json": {
+        "sha256": "70cf61b858b458bafc6651c0d8526ea4ab42f860b23753c80df6ebcf4657d27b",
+        "length": 2355
+      }
+    },
+    "11 link #s= cm": {
+      "s": {
+        "sha256": "1bf2630a0480401e2a8ead39ba0c117e5634eba82102151ace58e7f5ecc643be",
+        "length": 440
+      },
+      "j": {
+        "sha256": "f09f5a76a3729a66a6a093c3c2679ab6bc3d0e97445447d92e320c2509f422ff",
+        "length": 884
+      },
+      "p": {
+        "sha256": "4b082e199854db6b69d26e85cbfa30bbbf613845147a3cd512c6e93b833ff572",
+        "length": 773
+      },
+      "json": {
+        "sha256": "95d2284d15cd923d21a238bdd7771dad159fdc57d3fc19d222c57cebc17c9612",
+        "length": 4391
+      }
+    },
+    "12 link #j= cm": {
+      "s": {
+        "sha256": "1bf2630a0480401e2a8ead39ba0c117e5634eba82102151ace58e7f5ecc643be",
+        "length": 440
+      },
+      "j": {
+        "sha256": "f09f5a76a3729a66a6a093c3c2679ab6bc3d0e97445447d92e320c2509f422ff",
+        "length": 884
+      },
+      "p": {
+        "sha256": "4b082e199854db6b69d26e85cbfa30bbbf613845147a3cd512c6e93b833ff572",
+        "length": 773
+      },
+      "json": {
+        "sha256": "95d2284d15cd923d21a238bdd7771dad159fdc57d3fc19d222c57cebc17c9612",
+        "length": 4391
+      }
+    },
+    "13 json v2": {
+      "s": {
+        "sha256": "b7da7ee0f8e6e9708d8c83e0d503c0a6dd6920f08658db3a5ebdfcc469c7a242",
+        "length": 204
+      },
+      "j": {
+        "sha256": "d72f6441504ef793ad6c26a1b1a280822ca2e2470c92d7bf7004b4fc71af6430",
+        "length": 274
+      },
+      "p": {
+        "sha256": "15efa768bbdc59d586c1caacdfcf91a2ed1f9e2fee8aead1de3a0b6eb19b123b",
+        "length": 208
+      },
+      "json": {
+        "sha256": "7f5c7c548f289fa6c50fdcb1fde4939661d47eae96d4d88b36945a87b101b427",
+        "length": 1738
+      }
+    },
+    "14 json early v3": {
+      "s": {
+        "sha256": "180572a3631f515f7f91510c7ce1014091252619a35c233ed4b1fecae0ca2a4a",
+        "length": 198
+      },
+      "j": {
+        "sha256": "ef2daced7021c5ac69af6e6c5090e877390ec5c13d92f2694fc740fb49b65178",
+        "length": 272
+      },
+      "p": {
+        "sha256": "05f9c219b74c4e0ccf9cf0d9aba0a68d6f3db55d6e9b7091cdf782a18e4f6041",
+        "length": 203
+      },
+      "json": {
+        "sha256": "ed99cf9cd3cbacfe1b12a7c9337c25510dc024e335a8686beefad1f5ca1fae68",
+        "length": 1735
+      }
+    },
+    "15 json cm": {
+      "s": {
+        "sha256": "1bf2630a0480401e2a8ead39ba0c117e5634eba82102151ace58e7f5ecc643be",
+        "length": 440
+      },
+      "j": {
+        "sha256": "f09f5a76a3729a66a6a093c3c2679ab6bc3d0e97445447d92e320c2509f422ff",
+        "length": 884
+      },
+      "p": {
+        "sha256": "4b082e199854db6b69d26e85cbfa30bbbf613845147a3cd512c6e93b833ff572",
+        "length": 773
+      },
+      "json": {
+        "sha256": "95d2284d15cd923d21a238bdd7771dad159fdc57d3fc19d222c57cebc17c9612",
+        "length": 4391
+      }
+    },
+    "16 plans file 0": {
+      "s": {
+        "sha256": "6cb4c9f85b7680eca5cdc26ec12f6e72cfe72d60c6cf78bb2c02283d036c4178",
+        "length": 204
+      },
+      "j": {
+        "sha256": "00a0735a7fcea1d3f26c5eeb72c464b7f24550a90b552927aab488418481f4be",
+        "length": 277
+      },
+      "p": {
+        "sha256": "b1dc05a586b3bb467bacadccd651742662f812bf928599a42836abf862507c34",
+        "length": 207
+      },
+      "json": {
+        "sha256": "2f3b66f6f4dc752c3773f9a65f71ca4a1c5a041c1584005746eeba24daaf5ce4",
+        "length": 1739
+      }
+    },
+    "17 plans file 1": {
+      "s": {
+        "sha256": "39e9eadcb3c111b57bbf288eb2cbcb8570c46369299c758579d91b6e5fa14672",
+        "length": 289
+      },
+      "j": {
+        "sha256": "c628befebe2fafcfab1489d0dab1d5fcb5b61fc184ea2baa923155ef63600810",
+        "length": 417
+      },
+      "p": {
+        "sha256": "daf7abea105b8fcc64b072ae19feb93282ac15ddca3262e7af624e0c4144ed3d",
+        "length": 251
+      },
+      "json": {
+        "sha256": "21300cd631f071087bb25dfbe7b9573cfede8f526a4d900b1290e3c240875518",
+        "length": 2246
+      }
+    },
+    "18 plans file 2": {
+      "s": {
+        "sha256": "edfeb32b0103f0c39c90ea23500c1f0741bf7e140124e128bc4ac5a83505317e",
+        "length": 402
+      },
+      "j": {
+        "sha256": "fe81e4d9aeee028e5781bdbb7c69ab720bcf6d84793c48602115d01ec6b47a29",
+        "length": 878
+      },
+      "p": {
+        "sha256": "bae75a501f57b99380244d57ebad9574c8ed6defbd892656093172475cc4daa9",
+        "length": 582
+      },
+      "json": {
+        "sha256": "dd87f55777375f64a924eb6ca28adec46382e42224df918fbbb4ff09c0a4421a",
+        "length": 4240
+      }
+    },
+    "19 bare layout file": {
+      "s": {
+        "sha256": "1b6f6cea6476aad78054db2cd96681aaa86c05d8f6b4c1f3c26709b27f4bb9d0",
+        "length": 290
+      },
+      "j": {
+        "sha256": "7a5648c1fded5a17111b7470410a911163e5e2e03790e9750eeb7b5bc1d97087",
+        "length": 424
+      },
+      "p": {
+        "sha256": "2614495b5a75e7cee6260e44f0bdc32cf346e675581ace213df48a309eff7b6e",
+        "length": 252
+      },
+      "json": {
+        "sha256": "c590d52a73e4e30efc3ff97b5bdf4369130e19baad4216107deb8a3142f94e62",
+        "length": 2252
+      }
+    },
+    "20 example queen-bedroom-10x12": {
+      "s": {
+        "sha256": "15673a0a2032d690a40650e27a00435c4fe017f906042745766bb9fd4e3d62c1",
+        "length": 249
+      },
+      "j": {
+        "sha256": "bd821479d518f07508211c35db0d5d7cf850abd9f52ce54f7edf5beebe56332d",
+        "length": 402
+      },
+      "p": {
+        "sha256": "4e0a700632dc87b8a4c7a36392cb18b6977814d8e209ed2ad4f6e666fefcf393",
+        "length": 287
+      },
+      "json": {
+        "sha256": "f32e3785e8b335de80340b0f4317a5b61debb6a40a70db0389bc9f2d6c25538e",
+        "length": 1889
+      }
+    },
+    "21 example king-bedroom-13x14": {
+      "s": {
+        "sha256": "f46ad0f65f006773b9c70223520b75843eeffc341843cf57616752cd7c52b543",
+        "length": 301
+      },
+      "j": {
+        "sha256": "e475ebf269e210abbbe83ca6220cfb646933c627e8d4451e5cd4a39f9be0b6f2",
+        "length": 465
+      },
+      "p": {
+        "sha256": "a4dbd679781d44c61bcec1c49b943815c7f2bff5189e09afc85643b49acbfed7",
+        "length": 356
+      },
+      "json": {
+        "sha256": "e1d81397a7ea2623bc9937e775f2cf3cdb3ff10a84a817416061e592ab107305",
+        "length": 2327
+      }
+    },
+    "22 example twin-beds-12x12": {
+      "s": {
+        "sha256": "2c19598e29bbc3d6997fa05165c7d959e511148c78a1bbee9128ef3514f5c249",
+        "length": 272
+      },
+      "j": {
+        "sha256": "f3780788c42596134b0970317c020f4fd7239490a2b6f6311565ee5e929669f0",
+        "length": 412
+      },
+      "p": {
+        "sha256": "94d4402ef898b9ff4b013d75e9d1fc9fe7506d3bb01f2f191480fbdf02197f77",
+        "length": 298
+      },
+      "json": {
+        "sha256": "de33ddb90f7965bfee2e3a72104a9e63e290901cb5e6c50f9e8c0cc4df6dea65",
+        "length": 1888
+      }
+    },
+    "23 example living-tv-13x15": {
+      "s": {
+        "sha256": "e866363731b0e6ff3910d09d2b8881c33b0015a2e04170a70365ac6ffbb8c301",
+        "length": 282
+      },
+      "j": {
+        "sha256": "d3046a7d0bca00a1935675521a3a55aa07086464f9d3c2450d1091429e20285f",
+        "length": 388
+      },
+      "p": {
+        "sha256": "f3b4876a8f462fecb5ffe01c5a177381deb156f4cff9c45472b56cfa038628c6",
+        "length": 289
+      },
+      "json": {
+        "sha256": "c621ebda39d4a1dc4a3796ac2e636a010c79f3eef11c8f5d792cdded092875c3",
+        "length": 1862
+      }
+    },
+    "24 example living-l-14x16": {
+      "s": {
+        "sha256": "98e4b2ad3a63b18ed0d3ee6bf0420202e66d632b2ff401226f9c660d5e543d4c",
+        "length": 292
+      },
+      "j": {
+        "sha256": "ad8b9fef3bb12e404e1756de1bea91f9706637efba43d0f73cdde511c7b26198",
+        "length": 409
+      },
+      "p": {
+        "sha256": "16bae770c33bfad1d70a7a0b98bde7a968a701cb601771c7bb6729768ee10d2f",
+        "length": 328
+      },
+      "json": {
+        "sha256": "e777ffc759f010a4d45fa41423b1e558ee4773832ccd250cc5f6ec4048b71e21",
+        "length": 2068
+      }
+    },
+    "25 example studio-15x20": {
+      "s": {
+        "sha256": "313a2571ecd99fd72ab6205de529b0d34687357ae8bdc756e2db57ed717b83cb",
+        "length": 416
+      },
+      "j": {
+        "sha256": "a2a9b575430ecf0a528088f757f7234c0a0c00abba3c8aabf09d4a4cd7bb9af7",
+        "length": 697
+      },
+      "p": {
+        "sha256": "f4efb365d2a1bf9587cb4bee9f67440aa51116a2a2bb14f8866e9bfd0ad57d92",
+        "length": 592
+      },
+      "json": {
+        "sha256": "a78577c4be2148eda33b974a23473bf4c1a60361699474e329916d1e31283491",
+        "length": 3703
+      }
+    },
+    "26 example dorm-double-12x15": {
+      "s": {
+        "sha256": "978c5dee62651c0e74f359474d554e211d2c617146087ba9eedf6680761105fb",
+        "length": 294
+      },
+      "j": {
+        "sha256": "a94873e4167184cb667e65f0ff00e8f8bda422296147388157106058ea452bb1",
+        "length": 560
+      },
+      "p": {
+        "sha256": "95c371ce0374e5109209f770477cc3bb0c9ac96fbc7bb4b861af62752b6bb443",
+        "length": 449
+      },
+      "json": {
+        "sha256": "84e23ec6e239f171355a8d077f76eaaf2f75be252e8ca0dca8f86d22ed15a161",
+        "length": 2825
+      }
+    },
+    "27 example office-9x10": {
+      "s": {
+        "sha256": "a8bdd162bcbf25e9090acf7c14ff4cbfb72d2fc470cbe4863cbda51aa8bfd37a",
+        "length": 305
+      },
+      "j": {
+        "sha256": "6fb6ca10e60f3a518b5a9b3ae62db85da2ab4cc36c9ede90e85db8e746a87caf",
+        "length": 434
+      },
+      "p": {
+        "sha256": "2d77e011b11974bb0a2bbe6ba2689bd69a33629df35ecb52011abec74ccc258e",
+        "length": 329
+      },
+      "json": {
+        "sha256": "ce4fbda72bb4778acbef67c8a9bf4b9a63d07e81b831279b678bd80beb30534a",
+        "length": 2110
+      }
+    },
+    "28 example office-guest-11x12": {
+      "s": {
+        "sha256": "5aac083cd650a21eac71556d90061980ba3923e3512af94c4c6f91c1288960cc",
+        "length": 306
+      },
+      "j": {
+        "sha256": "ad7031674b0f2abdbcf9b43fbadb9e1c8f7d01061f5f08f2afe8a1a976175c10",
+        "length": 438
+      },
+      "p": {
+        "sha256": "ab175457ce07d8c49c2a026a74d65a9050f33b1ce021a924613a0f5e96517dc3",
+        "length": 336
+      },
+      "json": {
+        "sha256": "029e6b0d67e0c28ac4835eb6d944632243033e2d925fb7eb185dca99ed99e1a4",
+        "length": 2105
+      }
+    },
+    "starter": {
+      "s": {
+        "sha256": "a3737601d4d52f39fd06402becb54bbb46be379a7b46d50941287ed9c99a9aa7",
+        "length": 237
+      },
+      "j": {
+        "sha256": "10989ddfea1638c2c4f314eff7cf9637e5ce9fd252945b4d54b28e5e8f4a532f",
+        "length": 384
+      },
+      "p": {
+        "sha256": "4bd4e11b0eb71ea41edae177303ab70fbbf3dab0d7ac4a0e430d1ca37d134ab5",
+        "length": 313
+      },
+      "json": {
+        "sha256": "05f1c946e0887485f45b1b2e9c8b72162491cd78af840cf54790792d0a5e0eaf",
+        "length": 2215
+      }
+    },
+    "blank": {
+      "s": {
+        "sha256": "a0419f351225be497cd1055bc53d48023862b3a92398a9f1f74c78d398e2ea32",
+        "length": 90
+      },
+      "j": {
+        "sha256": "a941bb3a7eabfc1a94396b5044424eb47b9da846d5b9a0b0ddc1a5396f997e73",
+        "length": 101
+      },
+      "p": {
+        "sha256": "f71e82a53fd0e9e29dfab5b207e76c3dbf00dac1b116eff1ea6291503eff3997",
+        "length": 32
+      },
+      "json": {
+        "sha256": "6eb147e898eb7bc6ac4722a74a91ed187f5401d1486fc1d480ceb5df20c83210",
+        "length": 399
+      }
+    }
+  }
+}

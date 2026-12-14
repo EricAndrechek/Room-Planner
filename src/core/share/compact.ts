@@ -11,7 +11,9 @@
  *
  * - 0 stands for "absent" or "the default" wherever a field is optional, and trailing defaults
  *   are trimmed from every tuple (also `rotation` from a placement);
- * - `color` is an index into the ten presets or six hex digits; `flags` is locked (1) + hidden (2);
+ * - `color` is an index into the ten presets or six hex digits; `flags` is locked (1) + hidden (2)
+ *   + rug (4), so a plan without rugs has the same link it always had (and an older reader, which
+ *   reads bits 1 and 2 only, opens a rug as a piece);
  * - an id is written only when it differs from its positional default (`room-1`, `door-2` for the
  *   plan's second door, `window-1`, `item-7`), which `expand` regenerates;
  * - lengths are rounded to 4 decimals and rotation to 2; fields this version does not know are not
@@ -113,7 +115,7 @@ export function compact(plan: Plan): unknown[] {
               roundLength(it.cut.depth),
             ]
           : 0,
-        (it.locked ? 1 : 0) + (it.hidden ? 2 : 0),
+        (it.locked ? 1 : 0) + (it.hidden ? 2 : 0) + (it.rug ? 4 : 0),
         it.notes ?? 0,
         it.id === `item-${i + 1}` ? 0 : it.id,
       ],
@@ -214,6 +216,7 @@ export function expand(input: readonly unknown[]): Record<string, unknown> {
     if (typeof flags === 'number') {
       if (flags & 1) out.locked = true;
       if (flags & 2) out.hidden = true;
+      if (flags & 4) out.rug = true;
     }
     if (present(t[8])) out.notes = t[8];
     return out;
