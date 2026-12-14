@@ -415,12 +415,15 @@ to top along the left.
 
 The v4 app reads and writes new keys:
 
-| Key                    | Content                                                              |
-| ---------------------- | -------------------------------------------------------------------- |
-| `room-planner-plans`   | `[{ id, createdAt, updatedAt, ui: { designMode }, plan }]`           |
-| `room-planner-working` | the plan being edited                                                |
-| `room-planner-ui`      | `{ currentPlanId, designMode, legacy: { migratedAt, fingerprint } }` |
-| `room-planner-schema`  | `2`                                                                  |
+| Key                    | Content                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `room-planner-plans`   | `[{ id, createdAt, updatedAt, ui: { designMode, unitsChosen }, plan }]`           |
+| `room-planner-working` | the plan being edited                                                             |
+| `room-planner-ui`      | `{ currentPlanId, designMode, unitsChosen, legacy: { migratedAt, fingerprint } }` |
+| `room-planner-schema`  | `2`                                                                               |
+
+`unitsChosen: false` marks a plan whose units nobody chose (a first visit's plan): a size typed with
+another unit switches it to that unit. Missing means chosen. It is editor state, not part of the plan.
 
 The first boot of the v4 app migrates `room-planner-projects` and `room-sim-v3-*` into these keys
 and then never touches the old keys again. Consequences:
