@@ -4,14 +4,14 @@
  * this same scene, so every output matches.
  *
  * This file lays out the page (title, plan, dimensions, footer); the rooms with their doors and
- * windows are drawn by scene/rooms.ts and the furniture by scene/items.ts. Pieces in the
- * inventory and hidden pieces are not drawn; the inventory is listed under the plan ("Set
+ * windows are drawn by scene/rooms.ts and the furniture by scene/items.ts, rugs first, under the
+ * rest. Pieces in the inventory and hidden pieces are not drawn; the inventory is listed under the plan ("Set
  * aside"), with each piece's colour and size. A floor of several rooms draws every wall band, then
  * every floor, then the walls the rooms share, so no room's wall paints over its neighbour.
  */
 import { getBorderColor, migrateColor } from '../colors';
 import { leafPoint, openingDoorGeometry } from '../geometry/doors';
-import { itemParts, partsBounds } from '../geometry/shapes';
+import { drawOrder, itemParts, partsBounds } from '../geometry/shapes';
 import { isRectangle, outlineArea, roomBounds } from '../geometry/walls';
 import { neighbourOf, roomName, sharedWalls } from '../floor';
 import type { Opening, Plan, Room } from '../schema';
@@ -303,7 +303,8 @@ export const buildPlanScene = (input: SceneInput): Scene => {
   };
   const floorW = floor.right - floor.left;
   const floorH = floor.bottom - floor.top;
-  const items = plan.items.filter((i) => i.placement && !i.hidden);
+  // Rugs first: they lie under the furniture (scene/items.ts draws them calmer).
+  const items = drawOrder(plan.items.filter((i) => i.placement && !i.hidden));
   const s = clamp(TARGET_SPAN / Math.max(floorW, floorH), 4, 80);
   // Walls ~4" thick, kept legible at any scale.
   const T = clamp(0.33 * s, 6, 15);

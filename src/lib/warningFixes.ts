@@ -10,7 +10,7 @@
  * "Move the other one"). The spot a piece goes to is unchanged: the nearest one where it overlaps
  * nothing and blocks no door (`clearSpot`), which is already the smallest move off the other piece.
  */
-import { activePieces, partInRoom, partsOverlap } from '../core/check';
+import { partInRoom, partsOverlap, piecesOnLayer } from '../core/check';
 import { GEOMETRY_EPSILON, normalizeDegrees } from '../core/geometry';
 import { itemParts, partsBounds } from '../core/geometry/shapes';
 import { roomBounds } from '../core/geometry/walls';
@@ -144,10 +144,11 @@ export function tooBigText(t: TooBig, unitSystem: UnitSystem): string {
 
 /**
  * The piece "Move the other one" moves: of the pieces this one overlaps, the one it overlaps most
- * that is not locked. Null when there is none.
+ * that is not locked. Null when there is none. Rugs overlap nothing (core/check.ts): a rug under
+ * the two is never the one moved.
  */
 export function otherToMove(plan: Pick<Plan, 'items'>, id: Id): Item | null {
-  const pieces = activePieces(plan);
+  const pieces = piecesOnLayer(plan, false);
   const own = pieces.find((p) => p.item.id === id);
   if (!own) return null;
   let best: Item | null = null;

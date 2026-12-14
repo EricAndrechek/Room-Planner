@@ -127,6 +127,7 @@ test('Add Item offers an L-shaped sofa and a round table', async ({ page }) => {
     /New item\s*3' × 2'/,
     /L-shaped sofa\s*9' × 7'/,
     /Round table\s*4' across/,
+    /Rug\s*3' × 5' to 9' × 12'/,
   ]);
   await menu.getByRole('button', { name: /Round table/ }).click();
   await expect(menu).toHaveCount(0);

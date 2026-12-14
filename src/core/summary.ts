@@ -1,6 +1,6 @@
 /**
- * What a plan looks like, in counts and sizes, for analytics: how many rooms, doors, windows and
- * pieces it has, its floor area and its largest room, its display units, whether it is still the
+ * What a plan looks like, in counts and sizes, for analytics: how many rooms, doors, windows,
+ * pieces and rugs it has, its floor area and its largest room, its display units, whether it is still the
  * plan the planner starts with, and how long its name is. Never a name, a label, a colour or a
  * position. The privacy page says exactly this (src/pages/privacy.astro): change them together.
  */
@@ -18,6 +18,8 @@ export interface PlanSummary {
   pieces_placed: number;
   /** Pieces set aside (no placement). */
   pieces_set_aside: number;
+  /** How many of the pieces (placed or set aside) are rugs or mats. */
+  rugs: number;
   /** Every room's floor area together, square feet, to the nearest 1. */
   floor_sqft: number;
   /** The largest room (by area): its bounding box, feet, to 0.1. */
@@ -87,6 +89,7 @@ export function planSummary(
     windows,
     pieces_placed: placed,
     pieces_set_aside: plan.items.length - placed,
+    rugs: plan.items.filter((i) => i.rug === true).length,
     floor_sqft: Math.round(area),
     largest_room_width_ft: tenth(largest.width),
     largest_room_length_ft: tenth(largest.length),

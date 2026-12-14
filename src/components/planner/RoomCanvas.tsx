@@ -12,7 +12,7 @@ import { DESIGN_MODES, PIXELS_PER_UNIT } from '../../lib/constants';
 import { feetToDisplay, nudgeStep } from '../../core/units';
 import type { ItemWarning, Point } from '../../core/geometry';
 import { floorBounds, roomName, sharedWalls, type RoomGuide } from '../../core/floor';
-import { itemParts, partsBounds } from '../../core/geometry/shapes';
+import { isRug, itemParts, partsBounds } from '../../core/geometry/shapes';
 import { labelSpot } from '../../core/geometry/labels';
 import { isRectangle, roomBounds, wallFrame } from '../../core/geometry/walls';
 import {
@@ -188,6 +188,24 @@ export function RoomCanvas({
     height: (b.bottom - b.top) * P,
   });
   const floorSvg = (extra: CSSProperties = {}): CSSProperties => ({ ...box(bounds), ...extra });
+  const piece = (item: Item) => (
+    <FurniturePiece
+      key={item.id}
+      item={item}
+      warning={warnings.get(item.id)}
+      isActive={isActive('item', item.id)}
+      dimmed={isRoomSetup}
+      unitSystem={unitSystem}
+      onPointerDown={onItemPointerDown}
+      onRotatePointerDown={onRotatePointerDown}
+      onSelect={onSelectItem}
+      onExplain={onExplainWarning}
+      explaining={explainingId === item.id}
+      // Only the selected piece (its rotate handle) and flagged ones (their badges) draw
+      // zoom-dependent UI: others keep their memoized render while zooming.
+      zoom={isActive('item', item.id) || flagged(warnings.get(item.id)) ? zoom : 1}
+    />
+  );
   const viewBox = `${bounds.left * P} ${bounds.top * P} ${floorDims.width * P} ${floorDims.height * P}`;
   // Room labels: placed as the export places them (core/geometry/labels.ts), clear of the
   // furniture. Recomputed when the pieces settle (not on every drag frame) and when the zoom
@@ -509,6 +527,8 @@ export function RoomCanvas({
                 );
               })}
 
+            {/* Rugs first, under the doors' swings and the furniture (FurniturePiece). */}
+            {shownPieces(plan).filter(isRug).map(piece)}
             {plan.rooms.flatMap((r) =>
               doorsOf(r).map((door) => (
                 <DoorShape
@@ -541,24 +561,9 @@ export function RoomCanvas({
               )),
             )}
 
-            {shownPieces(plan).map((item) => (
-              <FurniturePiece
-                key={item.id}
-                item={item}
-                warning={warnings.get(item.id)}
-                isActive={isActive('item', item.id)}
-                dimmed={isRoomSetup}
-                unitSystem={unitSystem}
-                onPointerDown={onItemPointerDown}
-                onRotatePointerDown={onRotatePointerDown}
-                onSelect={onSelectItem}
-                onExplain={onExplainWarning}
-                explaining={explainingId === item.id}
-                // Only the selected piece (its rotate handle) and flagged ones (their badges) draw
-                // zoom-dependent UI: others keep their memoized render while zooming.
-                zoom={isActive('item', item.id) || flagged(warnings.get(item.id)) ? zoom : 1}
-              />
-            ))}
+            {shownPieces(plan)
+              .filter((i) => !isRug(i))
+              .map(piece)}
             {overlay}
             {picking?.drag && picking.drag.guides.length > 0 && (
               <svg

@@ -103,7 +103,9 @@ interface PieceShapeFieldsProps {
 
 /**
  * A furniture card's Shape control (Rectangle, L-shape, Round: the same box either way) and, for
- * an L, which corner is cut and the size of the cut.
+ * an L, which corner is cut and the size of the cut; and whether the piece is a rug or mat (it
+ * lies under the furniture, which may stand on it, and is never flagged as overlapping or in a
+ * door's way).
  */
 export function PieceShapeFields({ item, unitSystem, onChange }: PieceShapeFieldsProps) {
   const uid = useId();
@@ -125,6 +127,19 @@ export function PieceShapeFields({ item, unitSystem, onChange }: PieceShapeField
           activeText="text-emerald-700"
         />
       </div>
+      <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer w-fit">
+        <input
+          type="checkbox"
+          checked={!!item.rug}
+          onChange={(e) => onChange(item.id, { rug: e.target.checked })}
+          onClick={(e) => e.stopPropagation()}
+          className="w-3.5 h-3.5 accent-emerald-600 cursor-pointer"
+          data-testid="piece-rug"
+        />
+        <span>
+          Rug or mat <span className="text-slate-500">· furniture stands on it</span>
+        </span>
+      </label>
       {cut && (
         <div className="grid grid-cols-2 gap-2">
           <div className="col-span-2">

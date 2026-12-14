@@ -282,6 +282,8 @@ export interface PiecePatch {
   rotation?: number;
   locked?: boolean;
   hidden?: boolean;
+  /** A rug or mat (true), or furniture again (false). */
+  rug?: boolean;
   /** Another shape in the same box; an L gets `defaultCut` unless `cut` is given. */
   shape?: Item['shape'];
   /** An L's cut, merged into the current one. */
@@ -294,7 +296,7 @@ export interface PiecePatch {
  * never move a piece by a rounding error. An L's cut is kept inside its box.
  */
 export function patchPiece(item: Item, patch: PiecePatch): Item {
-  const { x, y, rotation, locked, hidden, shape, cut, ...fields } = patch;
+  const { x, y, rotation, locked, hidden, rug, shape, cut, ...fields } = patch;
   const next: Item = { ...item, ...fields };
   if (shape !== undefined) next.shape = shape;
   if (next.shape === 'l') {
@@ -323,13 +325,14 @@ export function patchPiece(item: Item, patch: PiecePatch): Item {
       rotation: normalizeDegrees(rotation),
     };
   }
-  const flag = (key: 'locked' | 'hidden', on: boolean | undefined) => {
+  const flag = (key: 'locked' | 'hidden' | 'rug', on: boolean | undefined) => {
     if (on === undefined) return;
     if (on) next[key] = true;
     else delete next[key];
   };
   flag('locked', locked);
   flag('hidden', hidden);
+  flag('rug', rug);
   return next;
 }
 

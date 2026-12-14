@@ -36,6 +36,19 @@ export const isL = (item: {
   cut?: Item['cut'];
 }): item is { shape: 'l'; cut: Cut } => item.shape === 'l' && !!item.cut;
 
+/**
+ * Whether a piece is a rug or mat (`rug: true`): it lies on the floor, under the furniture, which
+ * stands on it. It is drawn first and never overlaps a piece or blocks a door (core/check.ts).
+ */
+export const isRug = (item: { rug?: boolean }): boolean => item.rug === true;
+
+/**
+ * Pieces in the order they are drawn: rugs first (under everything), then the rest, each in plan
+ * order. The same array when there is no rug to move.
+ */
+export const drawOrder = <T extends { rug?: boolean }>(items: readonly T[]): readonly T[] =>
+  items.some(isRug) ? [...items.filter(isRug), ...items.filter((i) => !isRug(i))] : items;
+
 /** Smallest cut, and smallest arm an L keeps beside its cut (feet): 1.2 in, the size fields' min. */
 export const MIN_CUT = 0.1;
 

@@ -14,6 +14,12 @@ export const COLOR_PRESETS = [
 
 export const DEFAULT_COLOR = '#93c5fd';
 
+/**
+ * How much of a rug's colour its fill keeps (the rest is white, `blendOnWhite`): rugs are drawn
+ * lighter than furniture, on the canvas and in the export, so the furniture on them reads first.
+ */
+export const RUG_TINT = 0.45;
+
 export const isValidHex = (hex: string): boolean => /^#[0-9A-Fa-f]{6}$/.test(hex);
 
 /** Border color for a fill: the preset's border, or the fill darkened to 70%. */
