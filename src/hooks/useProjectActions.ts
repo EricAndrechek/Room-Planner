@@ -43,9 +43,9 @@ export function useProjectActions({
   setSelection,
   closeFiles,
 }: Options) {
-  const openProject = (project: Project) => {
+  /** Open a saved plan, in the step it was left in (or `mode`). */
+  const openProject = (project: Project, mode = project.ui?.designMode ?? designMode) => {
     const next = project.plan;
-    const mode = project.ui?.designMode ?? designMode;
     const stored = next.settings?.unitSystem;
     const units = isUnitSystem(stored) ? stored : unitSystem;
     history.reset(next);
@@ -70,15 +70,19 @@ export function useProjectActions({
     const kept = projects.projects.find(
       (p) => p.plan.name === EXAMPLE_PROJECT_NAME && samePlan(p.plan, sample),
     );
+    const mode = DESIGN_MODES.FURNITURE;
     if (kept) {
       const already = kept.id === projects.currentProjectId;
-      openProject(kept);
+      openProject(kept, mode);
       return !already;
     }
-    const mode = DESIGN_MODES.FURNITURE;
     history.reset(sample);
     setDesignMode(mode);
-    projects.createNamed(EXAMPLE_PROJECT_NAME, source, { plan: sample, designMode: mode, unitSystem });
+    projects.createNamed(EXAMPLE_PROJECT_NAME, source, {
+      plan: sample,
+      designMode: mode,
+      unitSystem,
+    });
     setSelection(null);
     closeFiles();
     return true;

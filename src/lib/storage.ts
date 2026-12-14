@@ -43,7 +43,14 @@ import type { AnalyticsProps } from './analytics';
 import { DESIGN_MODES, isDesignMode, isUnitSystem } from './constants';
 import { errorProps, readFailureProps, textSample } from './diagnostics';
 import { APP_PLAN_VERSION } from './planVersion';
-import { DEFAULT_PLAN_NAME, blankPlan, editablePlan, samePlan, starterPlan, withDoc } from './plans';
+import {
+  DEFAULT_PLAN_NAME,
+  blankPlan,
+  editablePlan,
+  samePlan,
+  starterPlan,
+  withDoc,
+} from './plans';
 import { FIRST_PROJECT_NAME } from './projects';
 
 export interface StorageLike {
