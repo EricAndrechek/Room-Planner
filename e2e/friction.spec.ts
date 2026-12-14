@@ -258,13 +258,14 @@ test.describe('room size input', () => {
   };
   const storedWidth = async (page: Page) => (await stored<{ width: number }>(page, 'dims')).width;
 
-  test('"117" asks "did you mean 11\'7"?", and Use 11\'7" sets it', async ({ page }) => {
+  test('"117" asks "did you mean 117 in or 11\'7"?", and 11\'7" sets it', async ({ page }) => {
     const width = await setup(page);
     await width.fill('117');
     await width.press('Enter');
     const prompt = page.getByTestId('dimension-confirm');
-    await expect(prompt).toContainText(`Width: That's a 117 ft room — did you mean 11'7"?`);
-    await expect(prompt).toHaveAccessibleName(`Width: That's a 117 ft room — did you mean 11'7"?`);
+    const question = `Width: That's a 117 ft room — did you mean 117 in or 11'7"?`;
+    await expect(prompt).toContainText(question);
+    await expect(prompt).toHaveAccessibleName(question);
     await expect(width).toHaveAttribute('aria-describedby', /confirm-text/);
     // A full-width row under the Width/Length pair, with the two choices side by side.
     const row = (await page.getByTestId('room-dims-messages').boundingBox())!;
@@ -272,10 +273,10 @@ test.describe('room size input', () => {
     expect(row.width).toBeGreaterThan(field.width * 1.6);
     const [a, b] = await prompt.getByRole('button').all();
     expect(Math.abs((await a!.boundingBox())!.y - (await b!.boundingBox())!.y)).toBeLessThan(2);
-    // Nothing is used until a choice is made; focus is on the first choice.
+    // Nothing is used until a choice is made; focus is on the first choice (the inches reading).
     expect(await storedWidth(page)).toBe(12);
-    const use = prompt.getByRole('button', { name: `Use 11'7"` });
-    await expect(use).toBeFocused();
+    await expect(prompt.getByRole('button', { name: `117 in = 9'9"` })).toBeFocused();
+    const use = prompt.getByRole('button', { name: `11'7"`, exact: true });
     await expect(prompt.getByRole('button', { name: 'Keep 117 ft' })).toBeVisible();
     await use.click();
     await expect(prompt).toHaveCount(0);
@@ -296,7 +297,7 @@ test.describe('room size input', () => {
     await width.fill('120');
     await width.press('Enter');
     const prompt = page.getByTestId('dimension-confirm');
-    await expect(prompt).toContainText(`That's a 120 ft room — did you mean 12'?`);
+    await expect(prompt).toContainText(`That's a 120 ft room — did you mean 120 in or 12'?`);
     await prompt.getByRole('button', { name: 'Keep 120 ft' }).click();
     await expect.poll(() => storedWidth(page)).toBe(120);
     await viewPlan(page);
@@ -312,12 +313,16 @@ test.describe('room size input', () => {
     page,
     isMobile,
   }) => {
+    // 20 m: no other reading is a room (20 cm is too small). In feet, every large bare number
+    // has its inches reading.
     const width = await setup(page);
-    await width.fill('75');
+    await page.locator('#unit-system').selectOption('m');
+    await width.fill('20');
     await width.press('Enter');
     const prompt = page.getByTestId('dimension-confirm');
-    await expect(prompt).toContainText(`That's a 75 ft room — keep it?`);
+    await expect(prompt).toContainText(`That's a 20 m room — keep it?`);
     await expect(prompt.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await expect(width).toHaveValue('20');
     if (!isMobile) {
       await page.keyboard.press('Escape');
       await expect(prompt).toHaveCount(0);
@@ -325,28 +330,30 @@ test.describe('room size input', () => {
     } else {
       await prompt.getByRole('button', { name: 'Cancel' }).click();
     }
-    await expect(width).toHaveValue(`12'`);
+    await expect(width).toHaveValue('3.66');
     expect(await storedWidth(page)).toBe(12);
-    await width.fill('75');
+    await width.fill('20');
     await width.press('Enter');
     await page.getByTestId('dimension-confirm').getByRole('button', { name: 'Keep' }).click();
-    await expect.poll(() => storedWidth(page)).toBe(75);
+    await expect.poll(() => storedWidth(page)).toBeCloseTo(20 * 3.28084, 4);
   });
 
   test('over the 500 ft ceiling is rejected with an inline error, not clamped', async ({
     page,
   }) => {
+    // (600 would ask: 600 in is 50'.)
     const width = await setup(page);
-    await width.fill('600');
+    await width.fill('700');
     await width.press('Enter');
     await expect(width).toHaveAttribute('aria-invalid', 'true');
     const describedBy = (await width.getAttribute('aria-describedby'))!;
     // Shown in the full-width row under Width and Length, named after the field.
     const error = page.locator(`[id="${describedBy}"]`);
-    await expect(error).toHaveText(`Width: Max 500' (that's 600 ft)`);
+    await expect(error).toHaveText(`Width: Max 500' (that's 700 ft)`);
     await expect(page.getByTestId('room-dims-messages')).toContainText('Width: Max 500');
     await expect(page.getByTestId('dimension-confirm')).toHaveCount(0);
-    await expect(width).toHaveValue(`12'`);
+    // The box keeps what was typed (nothing is used).
+    await expect(width).toHaveValue('700');
     expect(await storedWidth(page)).toBe(12);
     // Typing again clears the error.
     await width.fill('14');
@@ -386,11 +393,13 @@ test.describe('typed sizes (production rejections: 72 in the first days)', () =>
       [`4.5'`, 4.5],
       ['4.5 ft', 4.5],
       [`4 1/2'`, 4.5],
-      ['55"', 55 / 12],
-      ['55in', 55 / 12],
       ['4′7″', 4 + 7 / 12],
       ['4’7”', 4 + 7 / 12],
       ['  4 7  ', 4 + 7 / 12],
+      // A first visit's plan takes the unit of the first size typed in another one: inches here.
+      // From then on bare numbers are inches; sizes with their units read the same.
+      ['55"', 55 / 12],
+      ['55in', 55 / 12],
       ['140 cm', 140 * 0.0328084],
       ['1,4 m', 1.4 * 3.28084],
     ] as const) {
@@ -455,14 +464,15 @@ test.describe('typed sizes (production rejections: 72 in the first days)', () =>
     await expect(width).not.toHaveAttribute('aria-invalid');
   });
 
-  test(`"60" for a piece: did you mean 60" (5')? Use it, or keep 60 ft`, async ({ page }) => {
+  test(`"60" for a piece: did you mean 60 in? Use it, or keep 60 ft`, async ({ page }) => {
     await furniture(page);
     const width = page.getByLabel('Width of Desk');
     await commit(width, '60');
     const prompt = page.getByTestId('dimension-confirm');
-    await expect(prompt).toHaveText(/That's 60 ft — did you mean 60" \(5'\)\?/);
-    await expect(prompt.getByRole('button', { name: `Use 5'` })).toBeFocused();
-    await prompt.getByRole('button', { name: `Use 5'` }).click();
+    await expect(prompt).toContainText(`That's 60 ft — did you mean 60 in?`);
+    await expect(prompt.getByRole('button', { name: `60 in = 5'` })).toBeFocused();
+    await expect(prompt.getByRole('button', { name: 'Keep 60 ft' })).toBeVisible();
+    await prompt.getByRole('button', { name: `60 in = 5'` }).click();
     await expect(prompt).toHaveCount(0);
     await expect.poll(() => deskWidth(page)).toBe(5);
   });
@@ -495,8 +505,8 @@ test.describe('typed sizes (production rejections: 72 in the first days)', () =>
     // "36" there: 36" (3')?
     await commit(width, '36');
     const prompt = page.getByTestId('dimension-confirm');
-    await expect(prompt).toContainText(`did you mean 36" (3')?`);
-    await prompt.getByRole('button', { name: `Use 3'` }).click();
+    await expect(prompt).toContainText(`did you mean 36 in?`);
+    await prompt.getByRole('button', { name: `36 in = 3'` }).click();
     await expect
       .poll(async () => (await stored<{ width: number }[]>(page, 'doors'))[0]!.width)
       .toBe(3);
