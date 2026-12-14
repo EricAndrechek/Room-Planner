@@ -611,11 +611,36 @@ describe('opening share links at boot', () => {
     expect(state.currentProjectId).toBe(state.projects[1]!.id);
   });
 
-  it('keeps this device’s units', async () => {
-    const s = createMemoryStorage({ [LEGACY_KEYS.units]: 'cm' });
-    const result = await boot(originalLinks.meters.url, createPlanStore(s));
-    expect(result.state.unitSystem).toBe('cm');
-    expect(result.state.plan.settings?.unitSystem).toBe('cm');
+  it('shows a link in the units it carries, whatever this device used last', async () => {
+    // A metric link opened by someone last in feet & inches stays metric (and the units count as
+    // chosen, so a size typed in feet does not switch it).
+    const metric = await buildPlanUrl('https://example.com/', withDoc(starterPlan(), 'Flat', 'm'));
+    const s = createMemoryStorage({
+      [LEGACY_KEYS.units]: 'ft-in',
+      [LEGACY_KEYS.mode]: 'furniture',
+    });
+    const result = await boot(metric, createPlanStore(s));
+    expect(result.state.unitSystem).toBe('m');
+    expect(result.state.plan.settings?.unitSystem).toBe('m');
+    expect(result.state.unitsChosen).toBe(true);
+    expect(result.state.projects.at(-1)!.plan.settings?.unitSystem).toBe('m');
+    expect(createPlanStore(s).load(LATER).unitSystem).toBe('m');
+    // The first app's links carry their units too.
+    const v3 = await boot(
+      originalLinks.meters.url,
+      createPlanStore(createMemoryStorage({ [LEGACY_KEYS.units]: 'cm' })),
+    );
+    expect(v3.state.unitSystem).toBe('m');
+  });
+
+  it('a link without units shows in this device’s', () => {
+    const s = createMemoryStorage({ [LEGACY_KEYS.units]: 'cm', [LEGACY_KEYS.mode]: 'furniture' });
+    const store = createPlanStore(s);
+    const before = bootFromStorage(store, NOW);
+    const plan = { ...starterPlan(), settings: undefined };
+    const { state } = applySharedLink(before, { plan, name: 'Bare' }, store, LATER);
+    expect(state.unitSystem).toBe('cm');
+    expect(state.plan.settings?.unitSystem).toBe('cm');
   });
 
   it('a link holding a floor of several rooms opens it (PR 9)', async () => {

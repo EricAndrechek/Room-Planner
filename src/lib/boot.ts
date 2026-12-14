@@ -7,6 +7,7 @@ import { readSharePayload, stripShareLink, type LinkSource } from '../core/share
 import { detectVersion } from '../core/version';
 import type { Plan, Project, SaveStatus } from '../types';
 import type { AnalyticsProps } from './analytics';
+import { isUnitSystem } from './constants';
 import { linkSample, readFailureProps } from './diagnostics';
 import { linkProps, safeLinkFacts, type LinkProps } from './insights';
 import { newerPlanVersion } from './planVersion';
@@ -92,8 +93,9 @@ const hasName = (data: unknown): boolean => {
 /**
  * Open a shared plan: it becomes the working plan, saved as its own project (named after the
  * sharer's plan) unless an identical project already exists, in which case that one is reopened.
- * Writes through to storage. The display units stay this device's; a link that carries units
- * counts as having chosen them (a size typed in another unit does not switch the plan).
+ * Writes through to storage. It shows in the units the link carries (a metric plan stays metric),
+ * which count as chosen (a size typed in another unit does not switch the plan); a link without
+ * units shows in this device's.
  */
 export const applySharedLink = (
   state: BootState,
@@ -102,7 +104,10 @@ export const applySharedLink = (
   now: Date = new Date(),
 ): { state: BootState; createdProject: boolean } => {
   const duplicate = findDuplicateProject(state.projects, link.plan);
-  const unitsChosen = state.unitsChosen || !!link.plan.settings?.unitSystem;
+  // What the link itself carries, before it is shown in any units.
+  const linkUnits = link.plan.settings?.unitSystem;
+  const unitSystem = isUnitSystem(linkUnits) ? linkUnits : state.unitSystem;
+  const unitsChosen = state.unitsChosen || isUnitSystem(linkUnits);
 
   let projects: Project[] = state.projects;
   let locked = state.locked;
@@ -110,11 +115,11 @@ export const applySharedLink = (
   if (duplicate) {
     project = duplicate;
   } else {
-    const doc = withDoc(link.plan, link.name, state.unitSystem);
+    const doc = withDoc(link.plan, link.name, unitSystem);
     project = createProject(link.name, doc, now, undefined, unitsChosen);
     ({ projects, locked } = store.savePlans([...projects, project]));
   }
-  const plan = withDoc(project.plan, project.plan.name, state.unitSystem);
+  const plan = withDoc(project.plan, project.plan.name, unitSystem);
   store.saveUi({ currentPlanId: project.id, designMode: state.designMode, unitsChosen });
   store.saveWorking(plan);
 
@@ -122,6 +127,7 @@ export const applySharedLink = (
     state: {
       ...state,
       plan,
+      unitSystem,
       unitsChosen,
       projects,
       locked,
