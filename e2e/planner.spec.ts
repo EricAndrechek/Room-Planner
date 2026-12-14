@@ -120,11 +120,14 @@ test('add, drag, rotate, undo, share, reopen and reload', async ({ page, browser
   expect(other.url()).not.toContain('#s=');
   const layoutThere = await storedItems(other);
   expect(layoutThere).toHaveLength(layoutHere.length);
+  // A link keeps lengths to 4 decimals of a foot (core/share/compact.ts): a dragged piece lands
+  // wherever the zoom puts it, so compare at that precision.
+  const asLinked = (feet: number) => Math.round(feet * 1e4) / 1e4;
   for (const [i, item] of layoutHere.entries()) {
     expect(layoutThere[i].label).toBe(item.label);
     expect(layoutThere[i].rotation).toBe(item.rotation);
-    expect(layoutThere[i].x).toBeCloseTo(item.x, 5);
-    expect(layoutThere[i].y).toBeCloseTo(item.y, 5);
+    expect(layoutThere[i].x).toBeCloseTo(asLinked(item.x), 6);
+    expect(layoutThere[i].y).toBeCloseTo(asLinked(item.y), 6);
   }
   await fresh.close();
 
