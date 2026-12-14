@@ -176,15 +176,20 @@ const sections = [
         however you write them: <code>11'7</code>, <code>11' 7"</code>, <code>11ft 7in</code>,{' '}
         <code>11-7</code> or just <code>11 7</code>, and halves as <code>11 1/2'</code> or{' '}
         <code>11.5'</code>; a comma works as the decimal point (<code>2,5 m</code>), and with both,
-        the last one is (<code>1.234,5</code>). A plain number uses the current display unit. Press
-        Enter or click away to apply.
+        the last one is (<code>1.234,5</code>). A plain number uses the current display unit. Going
+        into a field selects its value, so what you type replaces it. Press Enter (Next on a phone)
+        to apply it and go on to the next size, or click away. A size typed in another unit shows
+        what it was read as for a moment (<code>7'</code> with “= 84 in”). On a new plan, the first
+        size you type with its unit (<code>84"</code>, <code>350 cm</code>) sets the plan's units to
+        that unit, with Undo.
       </p>
       <p>
-        If a number doesn't fit, the field says why and keeps the old value. When it looks like a
-        different unit was meant (<code>60</code> for a sofa is more likely 60 inches than 60 feet),
-        it asks “did you mean 60" (5')?” first. A door or window wider than its wall is made as wide
-        as the wall, and a piece of furniture may be bigger than the room (it is marked as outside
-        the room).
+        If a number doesn't fit, the field says why and keeps what you typed until you change it or
+        press Cancel; the plan is not changed. When it looks like a different unit was meant, it
+        asks first: <code>60</code> for a sofa is more likely 60 inches than 60 feet (“did you mean
+        60 in?”), and <code>132</code> for a room 132 inches, 11'. A door or window wider than its
+        wall is made as wide as the wall, and a piece of furniture may be bigger than the room (it
+        is marked as outside the room).
       </p>
     </section>
 
