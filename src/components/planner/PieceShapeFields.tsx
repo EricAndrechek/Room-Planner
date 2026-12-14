@@ -152,6 +152,7 @@ export function PieceShapeFields({ item, unitSystem, onChange }: PieceShapeField
               label={`Cut width of ${item.label}`}
               field="item-cut-width"
               id={`${uid}-cut-width`}
+              next={`${uid}-cut-depth`}
               unitSystem={unitSystem}
             />
           </div>

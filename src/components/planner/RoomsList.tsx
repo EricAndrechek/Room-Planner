@@ -184,6 +184,7 @@ export function RoomsList({
                           max={1000}
                           label={`${name}: distance from the left of the floor`}
                           field="room-x"
+                          next={`${uid}-${r.id}-y`}
                           unitSystem={unitSystem}
                         />
                       </div>
