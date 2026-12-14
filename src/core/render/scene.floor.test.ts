@@ -78,6 +78,39 @@ describe('buildPlanScene on a floor of several rooms', () => {
     expect(first).toMatchObject({ kind: 'text', anchor: 'middle', bold: true });
   });
 
+  it('labels every wall’s length: outside the floor, and inside a room on a shared wall', () => {
+    const walls = groupsOf(scene.nodes, 'wall-length');
+    const at = (room: string) =>
+      walls
+        .filter((g) => g.attrs?.room === room)
+        .map((g) => [Number(g.attrs?.wall), g.attrs?.side, ...textsOf(g)])
+        .sort((a, b) => (a[0] as number) - (b[0] as number));
+    expect(at('living')).toEqual([
+      [0, 'outside', "14'"],
+      [1, 'inside', "12'"], // shared with the Bedroom
+      [2, 'outside', "14'"],
+      [3, 'outside', "12'"],
+    ]);
+    expect(at('bed')).toEqual([
+      [0, 'outside', "12'"],
+      [1, 'outside', "12'"],
+      [2, 'inside', "12'"], // partly shared with the bath: nothing is drawn through it
+      [3, 'inside', "12'"],
+    ]);
+    expect(at('bath')).toEqual([
+      [0, 'inside', "6'"],
+      [1, 'outside', "8'"],
+      [2, 'outside', "6'"],
+      [3, 'outside', "8'"],
+    ]);
+    // Inside ones under the furniture (as the room names), outside ones over the door swings.
+    const order = top.map((n) => (n.kind === 'group' ? `${n.role}:${n.attrs?.side ?? ''}` : ''));
+    const lengths = (side: string) => order.indexOf(`wall-lengths:${side}`);
+    expect(lengths('inside')).toBeGreaterThan(0);
+    expect(lengths('inside')).toBeLessThan(order.findIndex((r) => r.startsWith('item:')));
+    expect(lengths('')).toBeGreaterThan(order.findLastIndex((r) => r.startsWith('door:')));
+  });
+
   it('draws one thin wall per shared stretch', () => {
     const walls = groupsOf(scene.nodes, 'shared-wall');
     expect(walls.map((w) => w.attrs?.rooms)).toEqual(['living,bed', 'bed,bath']);
@@ -195,6 +228,36 @@ describe('buildPlanScene on awkward floors', () => {
     expect(groupsOf(scene.nodes, 'shared-wall').length).toBeGreaterThan(0);
     const label = groupsOf(scene.nodes, 'room-label').find((g) => g.attrs?.room === 'l')!;
     expect(textsOf(label)[0]).toBe('Hall');
+  });
+
+  it('measures each wall of an L, leaving its whole left side to the overall dimension', () => {
+    const l = [
+      { x: 0, y: 0 },
+      { x: 9, y: 0 },
+      { x: 9, y: 4 },
+      { x: 14, y: 4 },
+      { x: 14, y: 16 },
+      { x: 0, y: 16 },
+    ];
+    const scene = build(load([{ id: 'l', outline: l, openings: [] }]));
+    const walls = groupsOf(scene.nodes, 'wall-length');
+    expect(walls.map((g) => [g.attrs?.wall, ...textsOf(g)])).toEqual([
+      ['0', "9'"],
+      ['1', "4'"],
+      ['2', "5'"],
+      ['3', "12'"],
+      ['4', "14'"],
+    ]);
+    // Each a dimension line outside its wall, with ticks, and the length upright along it.
+    const right = walls.find((g) => g.attrs?.wall === '3')!;
+    const text = right.children.find((c) => c.kind === 'text')!;
+    expect(text).toMatchObject({ anchor: 'middle', rotate: { deg: -90 } });
+  });
+
+  it('adds no wall lengths to one rectangle: its width and length are the overall dimensions', () => {
+    const scene = build(load([{ id: 'a', outline: rect(0, 0, 12, 10), openings: [] }]));
+    expect(groupsOf(scene.nodes, 'wall-length')).toHaveLength(0);
+    expect(groupsOf(scene.nodes, 'dimension')).toHaveLength(2);
   });
 
   it('handles a door on a wall that is only partly shared', () => {

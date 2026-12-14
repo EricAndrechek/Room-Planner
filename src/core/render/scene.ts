@@ -7,7 +7,8 @@
  * windows are drawn by scene/rooms.ts and the furniture by scene/items.ts. Pieces in the
  * inventory and hidden pieces are not drawn; the inventory is listed under the plan ("Set
  * aside"), with each piece's colour and size. A floor of several rooms draws every wall band, then
- * every floor, then the walls the rooms share, so no room's wall paints over its neighbour.
+ * every floor, then the walls the rooms share, so no room's wall paints over its neighbour. Any
+ * floor but one rectangle also gets every wall's length (scene/measures.ts).
  */
 import { getBorderColor, migrateColor } from '../colors';
 import { leafPoint, openingDoorGeometry } from '../geometry/doors';
@@ -19,6 +20,7 @@ import type { UnitSystem } from '../types';
 import { FEET_PER_METER, clamp, feetToDisplay, roundNum } from '../units';
 import { fitText } from './fontMetrics';
 import { itemNode } from './scene/items';
+import { wallLengthNodes } from './scene/measures';
 import {
   INK,
   MUTED,
@@ -341,6 +343,10 @@ export const buildPlanScene = (input: SceneInput): Scene => {
   for (const item of items) {
     for (const part of itemParts(item)) for (const c of part) pts.push([c.x * s, c.y * s]);
   }
+  // Every wall's length, unless the floor is one rectangle (its overall dimensions say them).
+  const walls =
+    several || !isRectangle(rooms[0]!) ? wallLengthNodes(rooms, s, T, unitSystem, floor) : null;
+  if (walls) pts.push(...walls.extent);
   const content = bounds(pts);
 
   // Dimension lines sit above and left of everything, measuring the interior.
@@ -373,12 +379,15 @@ export const buildPlanScene = (input: SceneInput): Scene => {
       planNodes.push(roomLabelNode(room, name, areaText(outlineArea(room), unitSystem), s, boxes));
     }
   }
+  // Lengths of shared walls sit inside the room: under the furniture, as its name.
+  if (walls && walls.inside.children.length) planNodes.push(walls.inside);
   for (const item of items) planNodes.push(tag(itemNode(item, unitSystem, s), item.id));
   // Door leaves and swings go over the furniture, so a rug or bed never hides
   // the clearance a door needs.
   for (const { room, door, connects } of doors) {
     planNodes.push(tag(doorNode(room, door, s, T, connects), door.id));
   }
+  if (walls && walls.outside.children.length) planNodes.push(walls.outside);
   planNodes.push(
     dimension(
       floor.left * s,
