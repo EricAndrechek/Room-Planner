@@ -326,7 +326,7 @@ const nameList = (names: string[]): string =>
 
 /**
  * One paragraph: each room's size and area, its openings, the doors between rooms, and where the
- * pieces are.
+ * pieces are (with how many of them are rugs).
  */
 export function summarize(
   plan: Plan,
@@ -353,7 +353,10 @@ export function summarize(
   const placed = plan.items.filter((i) => i.placement && !i.hidden);
   const hidden = plan.items.filter((i) => i.placement && i.hidden);
   const aside = plan.items.filter((i) => !i.placement);
-  const pieces = [`${count(placed.length, 'piece')} placed.`];
+  const rugs = placed.filter((i) => i.rug).length;
+  const pieces = [
+    `${count(placed.length, 'piece')} placed${rugs ? ` (${count(rugs, 'rug')}, under the furniture)` : ''}.`,
+  ];
   if (hidden.length) pieces.push(`Hidden: ${nameList(hidden.map((i) => i.label || i.id))}.`);
   if (aside.length) pieces.push(`Set aside: ${nameList(aside.map((i) => i.label || i.id))}.`);
   const head = plan.rooms.length > 1 ? [`${count(plan.rooms.length, 'room')}.`] : [];

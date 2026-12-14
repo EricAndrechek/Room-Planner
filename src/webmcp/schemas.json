@@ -78,6 +78,10 @@
         "description": "Not drawn or checked.",
         "type": "boolean"
       },
+      "rug": {
+        "description": "A rug or mat: drawn under the furniture, which stands on it; no overlap or door checks.",
+        "type": "boolean"
+      },
       "notes": {
         "description": "The user's notes.",
         "type": "string",
@@ -187,6 +191,10 @@
       },
       "hidden": {
         "description": "Not drawn or checked.",
+        "type": "boolean"
+      },
+      "rug": {
+        "description": "A rug or mat: drawn under the furniture, which stands on it; no overlap or door checks.",
         "type": "boolean"
       },
       "notes": {
@@ -743,6 +751,10 @@
                 },
                 "hidden": {
                   "description": "Not drawn or checked.",
+                  "type": "boolean"
+                },
+                "rug": {
+                  "description": "A rug or mat: drawn under the furniture, which stands on it; no overlap or door checks.",
                   "type": "boolean"
                 },
                 "notes": {
