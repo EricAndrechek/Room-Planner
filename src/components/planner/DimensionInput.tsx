@@ -30,6 +30,8 @@ interface DimensionInputProps {
   unitSystem?: UnitSystem;
   /** For a visible `<label htmlFor>`. */
   id?: string;
+  /** The id of a hint under the field that says what it measures (`aria-describedby`). */
+  describedBy?: string;
   /**
    * Room sides: a value above this many feet (but within `max`) is not used straight away. An
    * inline prompt asks first, offering a likely intended reading when there is one ("That's a
@@ -94,6 +96,7 @@ export function DimensionInput({
   label,
   unitSystem = 'ft-in',
   id,
+  describedBy,
   confirmAbove,
   clamp,
   allowAbove,
@@ -378,7 +381,9 @@ export function DimensionInput({
           aria-label={label || placeholder}
           aria-invalid={error ? true : undefined}
           aria-describedby={
-            error ? errorId : pending ? `${promptId}-text` : note ? noteId : undefined
+            [error ? errorId : pending ? `${promptId}-text` : note ? noteId : '', describedBy ?? '']
+              .filter(Boolean)
+              .join(' ') || undefined
           }
         />
         {suffix && (

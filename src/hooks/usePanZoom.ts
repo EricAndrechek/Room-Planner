@@ -4,9 +4,9 @@ import { clampZoom, computeFitZoom } from '../core/geometry';
 import type { RoomDims } from '../types';
 
 /**
- * Parts of the canvas covered by floating UI (px): on phones the mode badge at the top, and the
- * bottom sheet with the zoom controls riding on it at the bottom. Fitting and revealing a piece
- * use the area between them.
+ * Parts of the canvas covered by floating UI (px): the mode badge at the top; at the bottom, on
+ * phones the bottom sheet with the zoom controls riding on it, on wide screens the room chips.
+ * Fitting and revealing a piece use the area between them.
  */
 /** A room's bounding box in feet. */
 interface Bounds {
@@ -61,7 +61,8 @@ export function usePanZoom(
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const padding = isMobile ? 32 : 64;
+    // Room around the walls for their lengths (PlanMeasures), more than the phone's edge needs.
+    const padding = isMobile ? 48 : 64;
     const fit = computeFitZoom(
       {
         width: rect.width - padding,

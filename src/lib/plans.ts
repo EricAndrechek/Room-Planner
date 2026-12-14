@@ -235,6 +235,26 @@ export const openingPlace = (room: Pick<Room, 'outline'>, o: Opening): OpeningPl
   return { wall: o.wall, position, width, hinge: hingeAtEnd ? 'right' : 'left' };
 };
 
+/** A corner of a wall as seen on the plan: the end of the wall it is at. */
+export type WallEnd = 'left' | 'right' | 'top' | 'bottom';
+
+/**
+ * The corners an opening's `position` is measured from (`from`) and towards (`to`), as seen on the
+ * plan: left and right on a wall that runs across, top and bottom on one that runs up and down (a
+ * steep wall too, whose drawing may start at its bottom end).
+ */
+export const positionCorners = (
+  room: Pick<Room, 'outline'>,
+  wall: number,
+): { from: WallEnd; to: WallEnd } => {
+  const { along } = drawingFrame(room, wall);
+  if (Math.abs(along.y) > Math.abs(along.x) + 1e-9) {
+    return along.y > 0 ? { from: 'top', to: 'bottom' } : { from: 'bottom', to: 'top' };
+  }
+  // A drawing frame runs left to right whenever the wall runs across.
+  return { from: 'left', to: 'right' };
+};
+
 /** The v4 `hinge` for a hinge on the `side` (as drawn) of wall `wall`. */
 export const hingeFor = (
   room: Pick<Room, 'outline'>,
