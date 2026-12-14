@@ -1074,6 +1074,8 @@ export function Planner({ store, initial }: PlannerProps) {
   // Adding something while the sheet covers the plan lowers it to half, so the new thing shows.
   const addItem = (preset?: PiecePreset) => {
     furniture.addItem(preset);
+    // Add Item is above both lists: the new piece's card is in the room's.
+    setFurnitureView('room');
     lowerSheet();
   };
   const addDoor = () => {
@@ -1174,9 +1176,7 @@ export function Planner({ store, initial }: PlannerProps) {
         <div className="flex flex-1 overflow-hidden relative">
           <Sidebar
             designMode={designMode}
-            unitSystem={unitSystem}
             helpHref={HELP_PATH}
-            onUnitSystemChange={changeUnitSystem}
             onDesignModeChange={changeDesignMode}
             sheet={
               isMobile
@@ -1236,6 +1236,7 @@ export function Planner({ store, initial }: PlannerProps) {
               doors={doors}
               windows={windows}
               unitSystem={unitSystem}
+              onUnitSystemChange={changeUnitSystem}
               onRoomDimsChange={changeRoomDims}
               shape={roomShape.shape}
               onShapeChange={roomShape.changeShape}
