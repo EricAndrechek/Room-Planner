@@ -22,8 +22,11 @@ interface Options {
   projects: ReturnType<typeof useProjects>;
   designMode: DesignMode;
   unitSystem: UnitSystem;
+  unitsChosen: boolean;
   setDesignMode: (mode: DesignMode) => void;
   setUnitSystem: (units: UnitSystem) => void;
+  /** Whether the plan's units were chosen (see `WorkingDoc`). */
+  setUnitsChosen: (chosen: boolean) => void;
   setSelection: (selection: Selection | null) => void;
   /** Close the file browser (after opening or starting a project). */
   closeFiles: () => void;
@@ -38,8 +41,10 @@ export function useProjectActions({
   projects,
   designMode,
   unitSystem,
+  unitsChosen,
   setDesignMode,
   setUnitSystem,
+  setUnitsChosen,
   setSelection,
   closeFiles,
 }: Options) {
@@ -48,10 +53,17 @@ export function useProjectActions({
     const next = project.plan;
     const stored = next.settings?.unitSystem;
     const units = isUnitSystem(stored) ? stored : unitSystem;
+    const chosen = project.ui?.unitsChosen !== false;
     history.reset(next);
     setDesignMode(mode);
     setUnitSystem(units);
-    projects.select(project, { plan: next, designMode: mode, unitSystem: units });
+    setUnitsChosen(chosen);
+    projects.select(project, {
+      plan: next,
+      designMode: mode,
+      unitSystem: units,
+      unitsChosen: chosen,
+    });
     setSelection(null);
     closeFiles();
     track('project_opened');
@@ -78,10 +90,14 @@ export function useProjectActions({
     }
     history.reset(sample);
     setDesignMode(mode);
+    // The example's sizes were written in its units: a size typed in another one stays one size,
+    // it does not switch the plan (unitsChosen).
+    setUnitsChosen(true);
     projects.createNamed(EXAMPLE_PROJECT_NAME, source, {
       plan: sample,
       designMode: mode,
       unitSystem,
+      unitsChosen: true,
     });
     setSelection(null);
     closeFiles();
@@ -110,11 +126,18 @@ export function useProjectActions({
     else projects.createNamed(name, 'rename');
   };
 
-  /** A plan pasted in the Share dialog replaces the working one (one undo step). */
+  /**
+   * A plan pasted in the Share dialog replaces the working one (one undo step). One that carries
+   * units counts as having chosen them.
+   */
   const importConfig = ({ plan, name, named }: ImportedPlan) => {
+    const chosen = unitsChosen || !!plan.settings?.unitSystem;
     history.apply(() => plan);
     setSelection(null);
-    if (named) projects.createNamed(name, 'import', { plan, designMode, unitSystem });
+    setUnitsChosen(chosen);
+    if (named) {
+      projects.createNamed(name, 'import', { plan, designMode, unitSystem, unitsChosen: chosen });
+    }
     track('import_json', { kind: 'layout' });
   };
 

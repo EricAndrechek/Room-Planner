@@ -159,6 +159,7 @@ export const storedUi = (page: Page) =>
       JSON.parse(localStorage.getItem(k) ?? '{}') as {
         currentPlanId?: string | null;
         designMode?: string;
+        unitsChosen?: boolean;
       },
     UI_KEY,
   );

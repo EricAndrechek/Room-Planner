@@ -414,6 +414,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           clamp={{ max: 'the whole wall', min: 'the narrowest door' }}
                           label="Door width"
                           field="door-width"
+                          next={fid('door', index, 'position')}
                           unitSystem={unitSystem}
                         />
                       </div>
@@ -600,6 +601,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           clamp={{ max: 'the whole wall', min: 'the narrowest window' }}
                           label="Window width"
                           field="window-width"
+                          next={fid('window', index, 'position')}
                           unitSystem={unitSystem}
                         />
                       </div>

@@ -95,7 +95,7 @@ for (const [name, viewport] of [
       await openStep(page, 'room');
       await expect(page.getByRole('radiogroup', { name: 'Door 1 wall' })).toBeVisible();
       const width = page.getByLabel('Room width');
-      await width.fill('600');
+      await width.fill('700');
       await width.press('Enter');
       await expect(width).toHaveAttribute('aria-invalid', 'true');
       await expectNoSeriousViolations(page);

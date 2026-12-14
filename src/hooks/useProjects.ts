@@ -21,6 +21,8 @@ export interface WorkingDoc {
   plan: Plan;
   designMode: DesignMode;
   unitSystem: UnitSystem;
+  /** Whether the plan's units were chosen (stored with the plan, `Project['ui']`). */
+  unitsChosen: boolean;
 }
 
 interface Options {
@@ -109,7 +111,8 @@ export function useProjects({
     !saved ||
     saved.plan !== doc.plan ||
     saved.designMode !== doc.designMode ||
-    saved.unitSystem !== doc.unitSystem;
+    saved.unitSystem !== doc.unitSystem ||
+    saved.unitsChosen !== doc.unitsChosen;
   const saveStatus: SaveStatus = dirty ? 'unsaved' : 'saved';
 
   /** Write the working document into the current project (creating one if needed). */
@@ -121,7 +124,14 @@ export function useProjects({
     if (existing) {
       const plan = withDoc(current.plan, existing.plan.name, current.unitSystem);
       commitProjects(
-        updateProjectPlan(projectsRef.current, existing.id, plan, current.designMode, now),
+        updateProjectPlan(
+          projectsRef.current,
+          existing.id,
+          plan,
+          current.designMode,
+          now,
+          current.unitsChosen,
+        ),
       );
     } else {
       const name = newProject.current?.name ?? defaultProjectName(now);
@@ -130,6 +140,7 @@ export function useProjects({
         withDoc(current.plan, name, current.unitSystem),
         now,
         current.designMode,
+        current.unitsChosen,
       );
       currentIdRef.current = project.id;
       setCurrentProjectId(project.id);
@@ -146,7 +157,7 @@ export function useProjects({
     if (!dirty) return;
     const timer = setTimeout(saveNow, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [dirty, doc.plan, doc.designMode, doc.unitSystem, saveNow]);
+  }, [dirty, doc.plan, doc.designMode, doc.unitSystem, doc.unitsChosen, saveNow]);
 
   /** Make `project` current; `snapshot` is the document the editor now shows for it. */
   const select = useCallback((project: Project, snapshot: WorkingDoc) => {
@@ -175,6 +186,7 @@ export function useProjects({
         withDoc(snapshot.plan, name, snapshot.unitSystem),
         new Date(),
         snapshot.designMode,
+        snapshot.unitsChosen,
       );
       select(project, snapshot);
       commitProjects([...projectsRef.current, project]);
