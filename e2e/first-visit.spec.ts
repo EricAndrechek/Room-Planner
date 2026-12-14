@@ -32,6 +32,12 @@ async function expectOnScreen(page: Page, target: Locator) {
 }
 
 const example = (page: Page) => page.getByRole('button', { name: 'Try the example' });
+/** A size box with its whole value selected (a frame after it gets focus), so typing replaces it. */
+const allSelected = (field: Locator) =>
+  field.evaluate(
+    (el: HTMLInputElement) =>
+      el.value.length > 0 && el.selectionStart === 0 && el.selectionEnd === el.value.length,
+  );
 const planName = (page: Page, name: string) =>
   page.getByRole('heading', { level: 1, name, exact: true });
 
@@ -162,12 +168,14 @@ test.describe('phone-sized first visit', () => {
     const width = page.getByLabel('Room width');
     const length = page.getByLabel('Room length');
     await width.click();
+    await expect.poll(() => allSelected(width)).toBe(true);
     await page.keyboard.type('132"');
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-notice="units-adopted"]')).toContainText(
       'Now measuring in inches',
     );
     await expect(length).toBeFocused();
+    await expect.poll(() => allSelected(length)).toBe(true);
     await page.keyboard.type('114"');
     await page.keyboard.press('Enter');
     await expect(width).toHaveValue('132');
@@ -187,9 +195,11 @@ test.describe('phone-sized first visit', () => {
     await expect(sizes.first()).toHaveText('36 × 60 in');
     await menu.getByRole('button', { name: 'Custom size…' }).click();
     await expect(page.getByLabel('Width of Rug')).toBeFocused();
+    await expect.poll(() => allSelected(page.getByLabel('Width of Rug'))).toBe(true);
     await page.keyboard.type('84"');
     await page.keyboard.press('Enter');
     await expect(page.getByLabel('Depth of Rug')).toBeFocused();
+    await expect.poll(() => allSelected(page.getByLabel('Depth of Rug'))).toBe(true);
     await page.keyboard.type('60"');
     await page.keyboard.press('Enter');
     await expect
@@ -214,6 +224,7 @@ test.describe('phone-sized first visit', () => {
     await page.getByRole('button', { name: /^1\. Room/ }).click();
     const width = page.getByLabel('Room width');
     await width.click();
+    await expect.poll(() => allSelected(width)).toBe(true);
     await page.keyboard.type('150"');
     await page.keyboard.press('Enter');
     await expect(width).toHaveValue(`12'6"`);

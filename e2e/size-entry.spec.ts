@@ -149,6 +149,8 @@ test('Return goes on from width to length, then is Done; a piece goes width -> d
   await page.keyboard.type(`7'`);
   await page.keyboard.press('Enter');
   await expect(pieceDepth).toBeFocused();
+  // Selected a frame after the focus (useSelectOnFocus): a person never types sooner.
+  await expect.poll(() => allSelected(pieceDepth)).toBe(true);
   await page.keyboard.type(`5'`);
   await page.keyboard.press('Enter');
   await expect
