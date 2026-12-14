@@ -59,7 +59,10 @@ A first visit (nothing stored, no plan in the link) starts on an empty 12' × 12
 visitor's own, "My room", in Room Setup; `e2e/first-visit.spec.ts` covers it, its "Try the example"
 button and a plan link on a first visit. Specs that work on the example's pieces (Bed, Desk, its door
 and window) call `startFromExample()` from `e2e/storage.ts` before the first `goto`: it seeds the
-example as the unsaved working plan in the Items step, what a first visit opened before.
+example as the unsaved working plan in the Items step, what a first visit opened before. Its units
+count as chosen, as "Example bedroom"'s do, so a size typed in another unit there is echoed, not
+adopted; specs about a first plan taking the unit typed start from a plain first visit
+(`size-entry.spec.ts`, `first-visit.spec.ts`).
 
 ### Mobile projects
 
