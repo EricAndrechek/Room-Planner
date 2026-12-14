@@ -53,6 +53,14 @@ E2E_BASE_URL=http://localhost:8787 pnpm test:e2e   # plain http: WebKit specs th
 In GitHub, Actions > Cross-browser > Run workflow tests the chosen ref locally. `base_url` is rare,
 manual and costs Worker quota; it fails unless `allow_remote` is also true.
 
+### Starting state
+
+A first visit (nothing stored, no plan in the link) starts on an empty 12' × 12' room of the
+visitor's own, "My room", in Room Setup; `e2e/first-visit.spec.ts` covers it, its "Try the example"
+button and a plan link on a first visit. Specs that work on the example's pieces (Bed, Desk, its door
+and window) call `startFromExample()` from `e2e/storage.ts` before the first `goto`: it seeds the
+example as the unsaved working plan in the Items step, what a first visit opened before.
+
 ### Mobile projects
 
 `mobile-safari`/`mobile-chrome` run the same specs as desktop plus `e2e/mobile.spec.ts` (tap, touch

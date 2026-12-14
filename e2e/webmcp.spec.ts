@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { workingPlan } from './storage';
+import { startFromExample, workingPlan } from './storage';
 import { announcements, recordAnnouncements } from './ui';
 
 // WebMCP (docs/design/plan-format.md, section 8): a browser agent edits the open plan through the
@@ -40,6 +40,7 @@ const callTool = (page: Page, name: string, input: unknown) =>
 
 async function ready(page: Page) {
   await withFakeModelContext(page);
+  await startFromExample(page);
   await page.goto('/');
   await page.waitForSelector('html[data-planner-ready]');
   await page.waitForFunction(

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { storedDims, storedOpenings, storedPieces, storedUi } from './storage';
+import { startFromExample, storedDims, storedOpenings, storedPieces, storedUi } from './storage';
 import { animationsSettled, isNarrow, openStep, showEditor, viewPlan } from './ui';
 
 // Fixes for friction seen in real sessions (see the PR): each test names the behaviour it guards.
@@ -72,7 +72,16 @@ async function dragBy(page: Page, el: Locator, dx: number, dy: number) {
 }
 
 test.describe('furniture moves in room setup too', () => {
-  test('a fresh visitor starts in Furniture mode and can drag a sample piece', async ({ page }) => {
+  test('a fresh visitor starts in Room Setup, on an empty room of their own', async ({ page }) => {
+    await page.goto('/');
+    await ready(page);
+    await expect(badge(page)).toContainText(/Room Setup Mode|Room setup/);
+    expect((await storedUi(page)).designMode).toBe('room-setup');
+    expect(await storedPieces(page)).toEqual([]);
+  });
+
+  test('the example opens in Furniture mode, its pieces ready to drag', async ({ page }) => {
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     await expect(badge(page)).toContainText(/Furniture Mode|Drag to move/);
@@ -356,6 +365,7 @@ test.describe('room size input', () => {
 
 test.describe('typed sizes (production rejections: 72 in the first days)', () => {
   const furniture = async (page: Page) => {
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     await openStep(page, 'furniture');
@@ -544,6 +554,7 @@ test('phone: the door type picker is a full-size target, nothing covers it, and 
 test('Add Item lands in free floor near the middle, selected, with its card in view', async ({
   page,
 }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await openStep(page, 'furniture');
@@ -739,6 +750,7 @@ test('pressing the dimmed fields of the other step switches to that step', async
 });
 
 test('New plan (header and My Floor Plans) keeps the current plan', async ({ page }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await page.getByTitle('Click to rename').click();
@@ -774,9 +786,14 @@ test('New plan (header and My Floor Plans) keeps the current plan', async ({ pag
   await expect(page.getByRole('button', { name: /^Bed,/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^New Item,/ })).toBeVisible();
 
-  // My Floor Plans: "New plan" starts from the sample, again keeping the others.
+  // My Floor Plans: "Try the example" opens the sample as a plan of its own, again keeping the
+  // others.
   await page.getByRole('button', { name: 'Open file browser' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'New plan', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Try the example' }).click();
+  await expect(notice(page)).toContainText(
+    'Example opened. "Old plan" is still in My Floor Plans.',
+  );
+  await expect(page.getByRole('heading', { level: 1, name: 'Example bedroom' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Bed,/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^New Item,/ })).toHaveCount(0);
   await expect(page.getByTestId('save-status')).toContainText('Saved');
@@ -825,10 +842,11 @@ test('canvas actions are tracked as counts and enums only (no names)', async ({
     const b = (await page.locator(selector).first().boundingBox())!;
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
 
-  // Drag the desk (furniture mode on a first visit).
+  // Drag the desk (the example opens in Furniture mode).
   const desk = await centre('role=button[name=/^Desk,/]');
   await page.mouse.move(desk.x, desk.y);
   await page.mouse.down();

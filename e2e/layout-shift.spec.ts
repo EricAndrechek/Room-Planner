@@ -148,6 +148,8 @@ const keyboard = (page: Page, px: number) =>
 test('a phone session (first visit, sheet, steps, furniture, typing) keeps CLS good', async ({
   page,
 }) => {
+  // About 30 s of deliberate pauses between steps (each starts a new CLS window).
+  test.setTimeout(60_000);
   await record(page);
   const cdp = await page.context().newCDPSession(page);
   const sheet = page.getByTestId('sidebar');
@@ -155,7 +157,7 @@ test('a phone session (first visit, sheet, steps, furniture, typing) keeps CLS g
   const handle = page.getByRole('button', { name: 'Resize editor' });
   const pause = () => page.waitForTimeout(1100); // > 1 s: the next shift starts a new window
 
-  // First visit from a ChatGPT link: empty storage, the sample plan, the sheet at half.
+  // First visit from a ChatGPT link: empty storage, the visitor's own empty room, the sheet at half.
   await page.goto('/?utm_source=chatgpt.com');
   await page.waitForSelector('html[data-planner-ready]');
   await page.waitForTimeout(1200); // start-up, and the plan's first fit (500 ms)
@@ -182,7 +184,11 @@ test('a phone session (first visit, sheet, steps, furniture, typing) keeps CLS g
     await pause();
   }
 
-  // Switch steps, add a piece.
+  // Open the example (a new plan, in the Items step), switch steps, add a piece.
+  await page.getByRole('button', { name: 'Try the example' }).tap();
+  await expect(page.getByRole('button', { name: /^Bed,/ })).toBeVisible();
+  await animationsSettled(page);
+  await pause();
   await page.getByRole('button', { name: /^1\. Room/ }).tap();
   await animationsSettled(page);
   await pause();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { storedOpenings } from './storage';
+import { startFromExample, storedOpenings } from './storage';
 import { announcements, openStep, recordAnnouncements } from './ui';
 
 // Adding doors/windows (issue #25): each new one lands in its own spot, is selected, and its
@@ -25,6 +25,8 @@ const handleBoxes = (page: Page, label: string) =>
   );
 
 async function addThreeThenDelete(page: Page, { kind, label }: (typeof KINDS)[number]) {
+  // The example has a door and a window already: the new ones find spots clear of them.
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await openStep(page, 'room');

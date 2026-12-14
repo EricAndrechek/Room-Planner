@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import jsQR from 'jsqr';
+import { startFromExample } from './storage';
 import { openStep, viewPlan } from './ui';
 
 // "Open on another device" in the Share / Save dialog: the plan's link (which holds the whole
@@ -68,6 +69,7 @@ test('wide screens: Copy link, Email it to me and a QR code that scans to the sa
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   }
   await mockShare(page, false);
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   // A plan with some content, so the link is a realistic length.
@@ -131,6 +133,7 @@ test('phones: Share… opens the share sheet with the link; no QR code', async (
 }) => {
   test.skip(!isMobile, 'phone layout');
   await mockShare(page, true);
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   const dialog = await openShare(page);
@@ -148,6 +151,7 @@ test('phones without the Web Share API: no Share… button, Copy link and email 
 }) => {
   test.skip(!isMobile, 'phone layout');
   await mockShare(page, false);
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   const dialog = await openShare(page);
@@ -160,6 +164,7 @@ test('the link opens the same plan on another device, saved there as its own pla
   page,
   browser,
 }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await page.getByTitle('Click to rename').click();

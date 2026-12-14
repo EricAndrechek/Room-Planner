@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { startFromExample } from './storage';
 import { animationsSettled, openStep, setDetent, sheetDetent, viewPlan } from './ui';
 
 // The phone editor: a bottom sheet at peek / half / full height over the plan. Runs in every
@@ -123,9 +124,10 @@ test.describe('phone bottom sheet', () => {
     expect(s.height).toBeLessThan(PHONE.height * 0.5);
     expect(s.y + s.height).toBeCloseTo(PHONE.height, 0);
     await expectInside(page, page.getByTestId('room'));
-    // The step and its controls are in view in the sheet.
-    await expect(page.getByTestId('sheet-summary')).toHaveText('2. Items · 6 pieces');
-    await expect(page.getByRole('button', { name: /^2\. Items/ })).toBeInViewport();
+    // The step and its controls are in view in the sheet: the visitor's own room, its size first.
+    await expect(page.getByTestId('sheet-summary')).toHaveText(`1. Room · 12' × 12'`);
+    await expect(page.getByRole('button', { name: /^1\. Room/ })).toBeInViewport();
+    await expect(page.getByLabel('Room width')).toBeInViewport();
   });
 
   test('tapping the handle cycles peek, half and full; the height is kept for the session', async ({
@@ -133,6 +135,7 @@ test.describe('phone bottom sheet', () => {
     browser,
   }) => {
     await recordEvents(page);
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     await handle(page).click();
@@ -177,6 +180,7 @@ test.describe('phone bottom sheet', () => {
     page,
   }) => {
     await recordEvents(page);
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     await handle(page).focus();
@@ -211,6 +215,7 @@ test.describe('phone bottom sheet', () => {
     page,
   }) => {
     await recordEvents(page);
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     await dragHandle(page, -60, 600); // a little, slowly: back to half
@@ -236,6 +241,7 @@ test.describe('phone bottom sheet', () => {
   test('pulling the content down from its top collapses the sheet; scrolled content just scrolls', async ({
     page,
   }) => {
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     const canTouch = await page.evaluate(() => {
@@ -286,6 +292,7 @@ test.describe('phone bottom sheet', () => {
   });
 
   test('Fit to view and a room size change fit the plan above the sheet', async ({ page }) => {
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
@@ -308,6 +315,7 @@ test.describe('phone bottom sheet', () => {
   test('tapping a piece on the plan opens a collapsed sheet and brings its card up', async ({
     page,
   }) => {
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     await viewPlan(page);
@@ -338,6 +346,7 @@ test.describe('phone bottom sheet', () => {
   });
 
   test('picking a card pans its piece out from under the sheet', async ({ page }) => {
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     // Zoomed in, the desk (bottom right) is off the visible part of the plan.
@@ -382,6 +391,7 @@ test.describe('phone bottom sheet', () => {
         (window as unknown as { __kb: number }).__kb = px;
         window.visualViewport!.dispatchEvent(new Event('resize'));
       }, px);
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     await openStep(page, 'furniture');
@@ -413,6 +423,7 @@ test.describe('phone bottom sheet', () => {
   test('adding a piece while the sheet covers the plan lowers it, so the piece shows', async ({
     page,
   }) => {
+    await startFromExample(page);
     await page.goto('/');
     await ready(page);
     await setDetent(page, 'full');
