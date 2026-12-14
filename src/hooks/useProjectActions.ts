@@ -1,14 +1,14 @@
 import { track } from '../lib/analytics';
 import { downloadFile } from '../lib/browser';
 import { DESIGN_MODES, isUnitSystem } from '../lib/constants';
-import { blankPlan, starterPlan } from '../lib/plans';
-import { buildExportFile, exportFileName } from '../lib/projects';
+import { blankPlan, samePlan, starterPlan } from '../lib/plans';
+import { EXAMPLE_PROJECT_NAME, buildExportFile, exportFileName } from '../lib/projects';
 import type { DesignMode, Plan, Project, Selection, UnitSystem } from '../types';
 import type { History } from './useHistory';
 import type { useProjects } from './useProjects';
 
-/** What a new plan starts from: the sample bedroom, or an empty room. */
-export type NewPlanStart = 'sample' | 'blank';
+/** What a new plan starts from: an empty room, or the sample bedroom ("Try the example"). */
+export type NewPlanStart = 'blank' | 'sample';
 
 /** A plan read from the JSON box: `named` when the document carried a name of its own. */
 export interface ImportedPlan {
@@ -22,8 +22,11 @@ interface Options {
   projects: ReturnType<typeof useProjects>;
   designMode: DesignMode;
   unitSystem: UnitSystem;
+  unitsChosen: boolean;
   setDesignMode: (mode: DesignMode) => void;
   setUnitSystem: (units: UnitSystem) => void;
+  /** Whether the plan's units were chosen (see `WorkingDoc`). */
+  setUnitsChosen: (chosen: boolean) => void;
   setSelection: (selection: Selection | null) => void;
   /** Close the file browser (after opening or starting a project). */
   closeFiles: () => void;
@@ -38,34 +41,82 @@ export function useProjectActions({
   projects,
   designMode,
   unitSystem,
+  unitsChosen,
   setDesignMode,
   setUnitSystem,
+  setUnitsChosen,
   setSelection,
   closeFiles,
 }: Options) {
-  const openProject = (project: Project) => {
+  /** Open a saved plan, in the step it was left in (or `mode`). */
+  const openProject = (project: Project, mode = project.ui?.designMode ?? designMode) => {
     const next = project.plan;
-    const mode = project.ui?.designMode ?? designMode;
     const stored = next.settings?.unitSystem;
     const units = isUnitSystem(stored) ? stored : unitSystem;
+    const chosen = project.ui?.unitsChosen !== false;
     history.reset(next);
     setDesignMode(mode);
     setUnitSystem(units);
-    projects.select(project, { plan: next, designMode: mode, unitSystem: units });
+    setUnitsChosen(chosen);
+    projects.select(project, {
+      plan: next,
+      designMode: mode,
+      unitSystem: units,
+      unitsChosen: chosen,
+    });
     setSelection(null);
     closeFiles();
     track('project_opened');
   };
 
   /**
-   * Start a new plan from the sample room or an empty one. The current plan is kept: its last
-   * edits are saved first (autosave may not have run yet), and it stays in My Floor Plans.
+   * "Try the example": the sample bedroom as a plan of its own, "Example bedroom", in the Items
+   * step (its pieces are what it is for). An untouched one already saved is opened instead of
+   * adding another. The current plan is kept: its last edits are saved first (autosave may not
+   * have run yet), and it stays in My Floor Plans. Returns false when the example was already the
+   * plan being edited.
    */
-  const newProject = (start: NewPlanStart = 'sample') => {
+  const openExample = (source: 'example' | 'new_example'): boolean => {
     if (projects.saveStatus !== 'saved') projects.saveNow();
-    history.reset(start === 'blank' ? blankPlan() : starterPlan());
+    const sample = starterPlan();
+    const kept = projects.projects.find(
+      (p) => p.plan.name === EXAMPLE_PROJECT_NAME && samePlan(p.plan, sample),
+    );
+    const mode = DESIGN_MODES.FURNITURE;
+    if (kept) {
+      const already = kept.id === projects.currentProjectId;
+      openProject(kept, mode);
+      return !already;
+    }
+    history.reset(sample);
+    setDesignMode(mode);
+    // The example's sizes were written in its units: a size typed in another one stays one size,
+    // it does not switch the plan (unitsChosen).
+    setUnitsChosen(true);
+    projects.createNamed(EXAMPLE_PROJECT_NAME, source, {
+      plan: sample,
+      designMode: mode,
+      unitSystem,
+      unitsChosen: true,
+    });
+    setSelection(null);
+    closeFiles();
+    return true;
+  };
+
+  /**
+   * Start a new plan: an empty room, or the example (`openExample`). The current plan is kept: its
+   * last edits are saved first (autosave may not have run yet), and it stays in My Floor Plans.
+   */
+  const newProject = (start: NewPlanStart = 'blank') => {
+    if (start === 'sample') {
+      openExample('new_example');
+      return;
+    }
+    if (projects.saveStatus !== 'saved') projects.saveNow();
+    history.reset(blankPlan());
     setDesignMode(DESIGN_MODES.ROOM_SETUP);
-    projects.startNew(start === 'blank' ? 'new_blank' : 'new');
+    projects.startNew('new_blank');
     setSelection(null);
     closeFiles();
   };
@@ -75,11 +126,18 @@ export function useProjectActions({
     else projects.createNamed(name, 'rename');
   };
 
-  /** A plan pasted in the Share dialog replaces the working one (one undo step). */
+  /**
+   * A plan pasted in the Share dialog replaces the working one (one undo step). One that carries
+   * units counts as having chosen them.
+   */
   const importConfig = ({ plan, name, named }: ImportedPlan) => {
+    const chosen = unitsChosen || !!plan.settings?.unitSystem;
     history.apply(() => plan);
     setSelection(null);
-    if (named) projects.createNamed(name, 'import', { plan, designMode, unitSystem });
+    setUnitsChosen(chosen);
+    if (named) {
+      projects.createNamed(name, 'import', { plan, designMode, unitSystem, unitsChosen: chosen });
+    }
     track('import_json', { kind: 'layout' });
   };
 
@@ -90,5 +148,5 @@ export function useProjectActions({
     track('export_json', { kind: 'projects', count: list.length });
   };
 
-  return { openProject, newProject, renameCurrent, importConfig, exportProjects };
+  return { openProject, openExample, newProject, renameCurrent, importConfig, exportProjects };
 }

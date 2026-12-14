@@ -22,7 +22,11 @@ export interface Project {
   createdAt: string;
   /** ISO timestamp. */
   updatedAt: string;
-  ui?: { designMode?: DesignMode };
+  /**
+   * Editor state that goes with the plan. `unitsChosen: false`: its units were never chosen (a new
+   * plan), so a size typed with another unit switches it to that unit (missing: chosen).
+   */
+  ui?: { designMode?: DesignMode; unitsChosen?: boolean };
   plan: Plan;
 }
 

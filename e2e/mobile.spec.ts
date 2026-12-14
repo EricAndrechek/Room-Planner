@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { animationsSettled, openStep, viewPlan } from './ui';
-import { storedPieces } from './storage';
+import { startFromExample, storedPieces } from './storage';
 
 // Touch-emulated smoke for the narrow layout. Runs only in the mobile projects.
 test.beforeEach(({ isMobile }) => {
@@ -58,9 +58,10 @@ test('tap through the tabs, add furniture, touch-drag it, share link round-trips
   await ready(page);
   await expect(page.getByTestId('room')).toBeVisible();
 
-  // The editor is a bottom sheet, half open on a first visit (which starts in Furniture mode).
+  // The editor is a bottom sheet, half open on a first visit (which starts in Room Setup, on an
+  // empty room).
   await openStep(page, 'furniture');
-  await page.getByRole('button', { name: 'Add Item' }).tap();
+  await page.getByRole('button', { name: 'Add Item', exact: true }).tap();
   const piece = page.getByRole('button', { name: /^New Item,/ });
   await expect(piece).toBeVisible();
   // The new piece shows on the plan above the sheet.
@@ -143,6 +144,7 @@ test('the offline toast never covers the bottom controls: the sheet handle works
 test('touch targets: sidebar icon buttons and the rotate handle are at least 44px; pieces keep their size', async ({
   page,
 }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await openStep(page, 'furniture');

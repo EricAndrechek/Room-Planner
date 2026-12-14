@@ -1,10 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { FilePlus, Home, Square } from 'lucide-react';
+import { FilePlus, Sofa, Square } from 'lucide-react';
 import type { NewPlanStart } from '../../hooks/useProjectActions';
 import { mainRoom, roomSize, starterPlan } from '../../lib/plans';
-
-/** Both starts have the starter room's size. */
-const START_SIZE = roomSize(mainRoom(starterPlan()));
 import { feetToDisplay } from '../../core/units';
 import type { UnitSystem } from '../../types';
 import { Tooltip } from './Tooltip';
@@ -14,18 +11,24 @@ interface NewPlanMenuProps {
   onNewPlan: (start: NewPlanStart) => void;
 }
 
-/** The two ways to start a new plan (also offered in My Floor Plans), with their descriptions. */
+/** Both starts have the starter room's size. */
+const START_SIZE = roomSize(mainRoom(starterPlan()));
+
+/**
+ * The two ways to start a new plan (also offered in My Floor Plans), with their descriptions: an
+ * empty room first, then the example ("Example bedroom", a plan of its own).
+ */
 export function newPlanChoices(unitSystem: UnitSystem) {
   const size = `${feetToDisplay(START_SIZE.width, unitSystem)} × ${feetToDisplay(START_SIZE.height, unitSystem)}`;
   return [
-    { start: 'sample', label: 'New plan', hint: 'Start from the sample bedroom', Icon: Home },
     { start: 'blank', label: 'Start blank', hint: `An empty ${size} room`, Icon: Square },
+    { start: 'sample', label: 'Try the example', hint: 'A furnished bedroom', Icon: Sofa },
   ] as const;
 }
 
 /**
- * Header "New plan" button: a small disclosure with "New plan" (the sample room) and "Start
- * blank". The current plan is never touched; it stays in My Floor Plans.
+ * Header "New plan" button: a small disclosure with "Start blank" and "Try the example". The
+ * current plan is never touched; it stays in My Floor Plans.
  */
 export function NewPlanMenu({ unitSystem, onNewPlan }: NewPlanMenuProps) {
   const [open, setOpen] = useState(false);

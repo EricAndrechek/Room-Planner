@@ -124,7 +124,7 @@ test('a small number in a centimetre field asks "did you mean meters?"', async (
   await widthField(page).fill('9.9');
   await widthField(page).press('Enter');
   await expect(page.getByText(/did you mean 9\.9 m/)).toBeVisible();
-  const mean = page.getByRole('button', { name: /^Use 990/ });
+  const mean = page.getByRole('button', { name: '9.9 m = 990 cm' });
   await expect(mean).toBeVisible();
   await shot(page, 'cm-did-you-mean');
   await mean.click();

@@ -168,6 +168,7 @@ export const Item = z.looseObject({
   ),
   locked: z.optional(z.boolean()),
   hidden: z.optional(z.boolean()),
+  rug: z.optional(z.boolean()), // added 2026-12 (section 3, "A rug is a flag"): no version change
   notes: z.optional(z.string().check(z.maxLength(500))),
 });
 
@@ -248,6 +249,20 @@ code does not change.
 **The inventory is the absence of `placement`.** No second list, no flag. Taking a piece out of a
 room deletes `placement`; putting it in a room sets it. `hidden` stays a separate flag because it
 keeps the position.
+
+**A rug is a flag, `rug: true`** (added 2026-12, after a phone user checking whether an 84" × 60"
+rug fit got "Blocks door" and three overlaps). A rug or mat lies on the floor under the furniture:
+it is drawn first and lighter, furniture stands on it and doors open over it, so the check gives it
+`item_outside_room` only (never `item_overlap`, with furniture or another rug, `door_blocked`,
+`doorway_blocked` or `tight_clearance`). Placing a piece for the user (a free spot, "Move inside",
+a copy) keeps clear of its own layer: furniture of furniture, a rug of the other rugs
+(`piecesOnLayer` in `core/check.ts`). It is a flag like `locked` and `hidden` rather than a
+`kind` or a fourth `shape` because it is orthogonal to the shape (round and L-shaped rugs exist),
+and an optional field with no default is the change section 4 allows without a new version: an
+older reader of version 4 keeps the field (objects are loose) and draws and checks the rug as a
+piece, which is safe; a version 5 would have made every older app refuse every newer plan. In the
+compact form it is bit 4 of `flags`, in the readable form the item option `rug`; plans without a
+rug write the same links byte for byte (`src/core/share/rugs.test.ts`).
 
 **Shapes are flat fields, not a union.** `shape` plus an optional `cut` gives a JSON Schema with
 no `oneOf`, which every model API accepts. An L is its bounding box minus a corner rectangle, and
@@ -415,12 +430,15 @@ to top along the left.
 
 The v4 app reads and writes new keys:
 
-| Key                    | Content                                                              |
-| ---------------------- | -------------------------------------------------------------------- |
-| `room-planner-plans`   | `[{ id, createdAt, updatedAt, ui: { designMode }, plan }]`           |
-| `room-planner-working` | the plan being edited                                                |
-| `room-planner-ui`      | `{ currentPlanId, designMode, legacy: { migratedAt, fingerprint } }` |
-| `room-planner-schema`  | `2`                                                                  |
+| Key                    | Content                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `room-planner-plans`   | `[{ id, createdAt, updatedAt, ui: { designMode, unitsChosen }, plan }]`           |
+| `room-planner-working` | the plan being edited                                                             |
+| `room-planner-ui`      | `{ currentPlanId, designMode, unitsChosen, legacy: { migratedAt, fingerprint } }` |
+| `room-planner-schema`  | `2`                                                                               |
+
+`unitsChosen: false` marks a plan whose units nobody chose (a first visit's plan): a size typed with
+another unit switches it to that unit. Missing means chosen. It is editor state, not part of the plan.
 
 The first boot of the v4 app migrates `room-planner-projects` and `room-sim-v3-*` into these keys
 and then never touches the old keys again. Consequences:
@@ -516,7 +534,8 @@ item    = [label, width, depth, color, [x, y, rotation?] | 0, shape?, [corner, w
 ```
 
 - `color` is an index into the ten presets, or six hex digits.
-- `flags` is `locked` (1) plus `hidden` (2).
+- `flags` is `locked` (1) plus `hidden` (2) plus `rug` (4, since 2026-12). An older reader reads
+  bits 1 and 2 only, so it opens a rug as a piece; a plan without rugs has the same flags as before.
 - An id is written only when it differs from the positional default (`room-1`, `door-2`, `item-7`
   by order). The decoder regenerates the defaults.
 - Lengths are rounded to 4 decimals of a foot (0.03 mm) and rotation to 2 decimals. Today's links
@@ -581,7 +600,7 @@ characters chat apps, Markdown and browsers leave alone: letters, digits and `- 
 | `room:<name>:x1,y1,x2,y2,...[@x,y]`    | An outline, corners clockwise, shifted by `@`.                                                                                                                                                                                                                                                                                                                                                  |
 | `door:<wall>:<offset>:<width>[:...]`   | On the room before it. Rectangles: `top`/`right`/`bottom`/`left`, offset from the wall's left or top end (`end-2`, or `right-2`/`bottom-2`: from the other end). Otherwise the wall index, offset clockwise from its start corner (`end-2`: from corner i+1). Options: `in`, `out`, `double`, `double-out`, `sliding`, `pocket`, `bifold`, `opening`; `right` (hinge, seen from inside); `180`. |
 | `window:<wall>:<offset>:<width>`       | As a door.                                                                                                                                                                                                                                                                                                                                                                                      |
-| `item:<label>:<W>x<D>[@x,y[,r]][:...]` | A piece, centre at x,y, r clockwise degrees; no `@`: set aside. Options: `round`, `L-<tl/tr/br/bl>-<w>x<d>` (the cut), `color-<rrggbb>`.                                                                                                                                                                                                                                                        |
+| `item:<label>:<W>x<D>[@x,y[,r]][:...]` | A piece, centre at x,y, r clockwise degrees; no `@`: set aside. Options: `round`, `L-<tl/tr/br/bl>-<w>x<d>` (the cut), `rug` (or `mat`), `color-<rrggbb>`.                                                                                                                                                                                                                                      |
 
 - `;` separates statements and `:` fields; `_` in a name is a space (`%5F` is an underscore, and
   any other character is percent-encoded by the writer).
@@ -594,7 +613,7 @@ characters chat apps, Markdown and browsers leave alone: letters, digits and `- 
   document, and leaves ids, outline direction and the rest to `loadPlan(..., 'lenient')`.
 - Pieces without a colour get the presets in turn, so a plan written by hand is not all blue.
 - A writer, `toReadable(plan)`, round-trips every guide example and every fixture (ids, notes and
-  the locked and hidden flags are not part of the syntax). The bedroom above is 143 characters after `#p=`;
+  the locked and hidden flags are not part of the syntax; `rug` is, written only for a rug). The bedroom above is 143 characters after `#p=`;
   the two-room flat in `llms.txt` 283.
 
 ### QR

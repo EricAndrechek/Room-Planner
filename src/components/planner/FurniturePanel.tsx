@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ChevronDown, Plus, Sofa, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, Sofa, Trash2 } from 'lucide-react';
 import { glowClass, useCardHighlight, type CardRef } from '../../hooks/useCardHighlight';
 import type { ItemWarning } from '../../core/geometry';
 import { feetToDisplay } from '../../core/units';
 import { PIECE_PRESETS, type PiecePreset } from '../../lib/edits';
+import { rugSizes, rugSizeText, type RugSize } from '../../lib/rugs';
 import type { Frame, PiecePatch } from '../../lib/plans';
 import type { Id, Item, Selection, UnitSystem } from '../../types';
 import { FurnitureCard } from './FurnitureCard';
+import { RugSizePicker } from './RugSizePicker';
 import { StepBody, StepHeader } from './StepHeader';
 import type { InsideFit } from '../../lib/warningFixes';
 import type { WarningFix } from './WarningPopover';
@@ -17,23 +19,40 @@ const PRESET_ICONS: Record<PiecePreset, string> = {
   new: 'M1.5 3.5h11v7h-11z',
   'l-sofa': 'M1.5 1.5h4v7h7v4h-11z',
   'round-table': 'M7 1.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11z',
+  // A rug with its fringe at both ends.
+  rug: 'M3.5 2.5h7v9h-7zM5 2.5v-1.5M7 2.5v-1.5M9 2.5v-1.5M5 11.5v1.5M7 11.5v1.5M9 11.5v1.5',
 };
 
 /**
  * "Add Item" adds a plain piece in one tap; the arrow beside it opens the starters with a shape
- * (and the plain piece again), each with its size.
+ * (and the plain piece again), each with its size, and Rug, whose sizes (RugSizePicker) take the
+ * list's place.
  */
 function AddItemMenu({
   unitSystem,
   onAdd,
 }: {
   unitSystem: UnitSystem;
-  onAdd: (preset?: PiecePreset) => void;
+  onAdd: (preset?: PiecePreset, size?: RugSize | 'custom') => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const [rugs, setRugs] = useState(false);
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
+    setOpenState(next);
+    setRugs(false);
+  };
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  // Going to the rug sizes and back keeps the focus in the menu.
+  const rugButton = useRef<HTMLButtonElement>(null);
+  const firstSize = useRef<HTMLButtonElement>(null);
+  const shownRugs = useRef(false);
+  useEffect(() => {
+    if (rugs) firstSize.current?.focus();
+    else if (shownRugs.current) rugButton.current?.focus();
+    shownRugs.current = rugs;
+  }, [rugs]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -54,6 +73,10 @@ function AddItemMenu({
   const len = (feet: number) => feetToDisplay(feet, unitSystem);
   const hint = (preset: PiecePreset) => {
     const p = PIECE_PRESETS[preset];
+    if (preset === 'rug') {
+      const sizes = rugSizes(unitSystem);
+      return `${rugSizeText(sizes[0]!, unitSystem)} to ${rugSizeText(sizes.at(-1)!, unitSystem)}`;
+    }
     return p.shape === 'ellipse' && p.width === p.depth
       ? `${len(p.width)} across`
       : `${len(p.width)} × ${len(p.depth)}`;
@@ -67,7 +90,7 @@ function AddItemMenu({
       >
         <Plus className="w-3 h-3" /> Add Item
       </button>
-      <Tooltip text="Sofa, table…" disabled={open}>
+      <Tooltip text="Sofa, table, rug…" disabled={open}>
         <button
           ref={button}
           type="button"
@@ -87,11 +110,25 @@ function AddItemMenu({
           className="absolute right-0 top-full mt-1 w-56 bg-white rounded-xl shadow-xl border border-slate-200 p-1.5 z-[60] animate-fade-in"
           data-testid="add-item-menu"
         >
-          {(Object.keys(PIECE_PRESETS) as PiecePreset[]).map((preset) => (
+          {rugs && (
+            <RugSizePicker
+              unitSystem={unitSystem}
+              firstRef={firstSize}
+              labelId={`${panelId}-rug`}
+              onBack={() => setRugs(false)}
+              onPick={(size) => {
+                setOpen(false);
+                onAdd('rug', size);
+              }}
+            />
+          )}
+          {(rugs ? [] : (Object.keys(PIECE_PRESETS) as PiecePreset[])).map((preset) => (
             <button
               key={preset}
+              ref={preset === 'rug' ? rugButton : undefined}
               type="button"
               onClick={() => {
+                if (preset === 'rug') return setRugs(true);
                 setOpen(false);
                 onAdd(preset);
               }}
@@ -112,12 +149,15 @@ function AddItemMenu({
                   strokeWidth={1.25}
                 />
               </svg>
-              <span>
+              <span className="flex-1">
                 <span className="block text-sm font-medium text-slate-800">
                   {preset === 'new' ? 'New item' : PIECE_PRESETS[preset].label}
                 </span>
                 <span className="block text-[11px] text-slate-500">{hint(preset)}</span>
               </span>
+              {preset === 'rug' && (
+                <ChevronRight className="mt-1 w-4 h-4 shrink-0 text-slate-400" aria-hidden="true" />
+              )}
             </button>
           ))}
         </div>
@@ -143,8 +183,8 @@ interface FurniturePanelProps {
   /** The room names in plan order (the groups' order). */
   roomNames?: string[];
   unitSystem: UnitSystem;
-  /** Add a piece: a plain one, or a starter with a shape. */
-  onAddItem: (preset?: PiecePreset) => void;
+  /** Add a piece: a plain one, or a starter with a shape, or a rug of a picked size (or custom). */
+  onAddItem: (preset?: PiecePreset, size?: RugSize | 'custom') => void;
   /** Remove every piece of furniture (undoable). */
   onClearRoom: () => void;
   onSelectItem: (id: Id) => void;
@@ -326,8 +366,49 @@ export function FurniturePanel(props: FurniturePanelProps) {
         <StepBody
           isActive={isActiveMode}
           onActivate={props.onActivate}
-          className="p-4 pt-2 space-y-4 border-t border-slate-100"
+          className={`p-4 pt-2 space-y-4 border-t border-slate-100 ${isActiveMode ? 'max-md:pt-4 max-md:border-t-0' : ''}`}
         >
+          {/* Adding comes first: above the lists, at the top of a half-open sheet on phones. */}
+          <div className="flex justify-end items-center gap-2">
+            {confirmingClear && props.view === 'room' ? (
+              <>
+                <span role="alert" className="text-xs text-slate-600 mr-auto">
+                  Remove all {items.length} item{items.length !== 1 ? 's' : ''}?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    props.onClearRoom();
+                    setConfirmingClear(false);
+                  }}
+                  className="text-xs bg-red-50 text-red-700 hover:bg-red-100 px-2 py-1 rounded-sm font-medium transition-colors"
+                >
+                  Clear all
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingClear(false)}
+                  className="text-xs text-slate-500 hover:bg-slate-100 px-2 py-1 rounded-sm font-medium transition-colors"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <>
+                {items.length > 0 && props.view === 'room' && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingClear(true)}
+                    className="flex items-center gap-1 text-xs text-slate-500 hover:text-red-600 hover:bg-red-50 px-2 py-1 rounded-sm font-medium transition-colors"
+                    title="Remove all furniture and start with an empty room (you can undo)"
+                  >
+                    <Trash2 className="w-3 h-3" /> Clear room
+                  </button>
+                )}
+                <AddItemMenu unitSystem={props.unitSystem} onAdd={props.onAddItem} />
+              </>
+            )}
+          </div>
           <ListToggle
             view={props.view}
             onChange={props.onViewChange}
@@ -347,47 +428,6 @@ export function FurniturePanel(props: FurniturePanelProps) {
               props.setAside
             ) : (
               <>
-                <div className="flex justify-end items-center gap-2">
-                  {confirmingClear ? (
-                    <>
-                      <span role="alert" className="text-xs text-slate-600 mr-auto">
-                        Remove all {items.length} item{items.length !== 1 ? 's' : ''}?
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          props.onClearRoom();
-                          setConfirmingClear(false);
-                        }}
-                        className="text-xs bg-red-50 text-red-700 hover:bg-red-100 px-2 py-1 rounded-sm font-medium transition-colors"
-                      >
-                        Clear all
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmingClear(false)}
-                        className="text-xs text-slate-500 hover:bg-slate-100 px-2 py-1 rounded-sm font-medium transition-colors"
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      {items.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmingClear(true)}
-                          className="flex items-center gap-1 text-xs text-slate-500 hover:text-red-600 hover:bg-red-50 px-2 py-1 rounded-sm font-medium transition-colors"
-                          title="Remove all furniture and start with an empty room (you can undo)"
-                        >
-                          <Trash2 className="w-3 h-3" /> Clear room
-                        </button>
-                      )}
-                      <AddItemMenu unitSystem={props.unitSystem} onAdd={props.onAddItem} />
-                    </>
-                  )}
-                </div>
-
                 <div className="space-y-3">
                   {ordered.map(({ item, group }) => {
                     const card = { type: 'item', id: item.id } as const;

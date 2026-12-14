@@ -69,31 +69,59 @@ function GuideLine({ g, zoom }: { g: Guide; zoom: number }) {
   );
 }
 
-function MeasureLine({ m, zoom, active }: { m: MeasurementLabel; zoom: number; active: boolean }) {
+/**
+ * A measurement: a line with end ticks from (x1, y1) to (x2, y2) (feet, any direction) and its
+ * length in a pill, in the middle of the line or at `labelAt`. Also draws a door's or window's
+ * distances to the ends of its wall (PlanMeasures.tsx).
+ */
+export function MeasureLine({
+  m,
+  zoom,
+  active,
+  labelAt,
+  testId = 'measurement',
+}: {
+  m: Pick<MeasurementLabel, 'x1' | 'y1' | 'x2' | 'y2' | 'text'> & { side?: string };
+  zoom: number;
+  active: boolean;
+  /** Where the label goes (feet) instead of the middle of the line. */
+  labelAt?: Point;
+  testId?: string;
+}) {
   const color = active ? MEASURE : MEASURE_IDLE;
   const w = 1 / zoom;
   const tick = 8 / zoom;
-  const horizontal = m.side === 'left' || m.side === 'right';
-  const x = px(Math.min(m.x1, m.x2));
-  const y = px(Math.min(m.y1, m.y2));
-  const len = px(horizontal ? Math.abs(m.x2 - m.x1) : Math.abs(m.y2 - m.y1));
-  const tickStyle = (at: number): CSSProperties =>
-    horizontal
-      ? { left: x + at - w / 2, top: y - tick / 2, width: w, height: tick }
-      : { left: x - tick / 2, top: y + at - w / 2, width: tick, height: w };
+  const dx = px(m.x2 - m.x1);
+  const dy = px(m.y2 - m.y1);
+  const len = Math.hypot(dx, dy);
+  const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+  // Drawn along +x from (x1, y1), then turned onto the line.
+  const tickStyle = (at: number): CSSProperties => ({
+    left: at - w / 2,
+    top: -tick / 2,
+    width: w,
+    height: tick,
+  });
   return (
     <>
       <div
         className="absolute"
         style={{
-          backgroundColor: color,
-          ...(horizontal
-            ? { left: x, top: y - w / 2, width: len, height: w }
-            : { left: x - w / 2, top: y, width: w, height: len }),
+          left: px(m.x1),
+          top: px(m.y1),
+          width: 0,
+          height: 0,
+          transform: deg ? `rotate(${+deg.toFixed(3)}deg)` : undefined,
+          transformOrigin: '0 0',
         }}
-      />
-      <div className="absolute" style={{ backgroundColor: color, ...tickStyle(0) }} />
-      <div className="absolute" style={{ backgroundColor: color, ...tickStyle(len) }} />
+      >
+        <div
+          className="absolute"
+          style={{ backgroundColor: color, left: 0, top: -w / 2, width: len, height: w }}
+        />
+        <div className="absolute" style={{ backgroundColor: color, ...tickStyle(0) }} />
+        <div className="absolute" style={{ backgroundColor: color, ...tickStyle(len) }} />
+      </div>
       <div
         className={`absolute whitespace-nowrap rounded-full px-1.5 text-[11px] leading-[18px] font-semibold tabular-nums ${
           active
@@ -101,11 +129,11 @@ function MeasureLine({ m, zoom, active }: { m: MeasurementLabel; zoom: number; a
             : 'bg-white/95 text-slate-700 ring-1 ring-slate-300'
         }`}
         style={{
-          left: px((m.x1 + m.x2) / 2),
-          top: px((m.y1 + m.y2) / 2),
+          left: px(labelAt ? labelAt.x : (m.x1 + m.x2) / 2),
+          top: px(labelAt ? labelAt.y : (m.y1 + m.y2) / 2),
           transform: `translate(-50%, -50%) scale(${1 / zoom})`,
         }}
-        data-testid="measurement"
+        data-testid={testId}
         data-side={m.side}
         translate="no"
       >

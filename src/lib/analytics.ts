@@ -43,6 +43,7 @@ export type AnalyticsEvent =
   | 'import_failed'
   | 'export_failed'
   | 'units_changed'
+  | 'units_adopted'
   | 'mode_changed'
   | 'room_size_opened'
   | 'item_moved'

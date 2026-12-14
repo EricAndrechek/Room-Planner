@@ -79,10 +79,16 @@ const sections = [
         The planner works in two steps. Switch between them any time with the{' '}
         <strong>Design Steps</strong> buttons.
       </p>
+      <p>
+        Your first visit starts on an empty room of your own: set its size first.{' '}
+        <strong>Try the example</strong> opens a furnished bedroom as a separate plan, to look
+        around.
+      </p>
       <h3>Step 1 — Room Setup (purple)</h3>
       <ol>
         <li>
-          <strong>Set dimensions</strong> — enter the room's width and length.
+          <strong>Set dimensions</strong> — enter the room's width and length. The plan shows every
+          wall's length along the outside of the room.
         </li>
         <li>
           <strong>Pick a shape</strong> — Rectangle, L-shape (the overall size plus the corner cut
@@ -113,7 +119,15 @@ const sections = [
       <ol>
         <li>
           <strong>Add items</strong> — click “Add Item”, then set the name, size and color. The
-          arrow next to it adds an L-shaped sofa or a round table.
+          arrow next to it adds an L-shaped sofa, a round table or a rug.
+        </li>
+        <li>
+          <strong>Rugs</strong> — the arrow's Rug option offers the common sizes, in the plan's
+          units (the metric sizes for a metric plan), and Custom size. A rug lies under the
+          furniture: it is drawn lighter, beds and chairs can stand on it and doors open over it, so
+          it never shows an overlap or a blocked door, only that it is outside the room. Tap a piece
+          on a rug to pick the piece; tap the rug where nothing stands on it, or its card, to pick
+          the rug. Any piece can be made a rug with “Rug or mat” on its card.
         </li>
         <li>
           <strong>Shape</strong> — pick Rectangle, L-shape or Round on an item's card. An L-shape
@@ -146,8 +160,9 @@ const sections = [
     <section id="units">
       <h2>Units &amp; measurements</h2>
       <p>
-        Choose how measurements are shown with <strong>Display Units</strong> at the top of the
-        sidebar. You can switch at any time — your layout isn't changed, only how it's displayed.
+        Choose how measurements are shown with <strong>Measure in</strong>, under the room's size in
+        Room Setup (step 1). You can switch at any time — your layout isn't changed, only how it's
+        displayed.
       </p>
       <div class="overflow-x-auto">
         <table class="w-full text-sm border border-slate-200 rounded-lg overflow-hidden mb-3">
@@ -176,22 +191,27 @@ const sections = [
         however you write them: <code>11'7</code>, <code>11' 7"</code>, <code>11ft 7in</code>,{' '}
         <code>11-7</code> or just <code>11 7</code>, and halves as <code>11 1/2'</code> or{' '}
         <code>11.5'</code>; a comma works as the decimal point (<code>2,5 m</code>), and with both,
-        the last one is (<code>1.234,5</code>). A plain number uses the current display unit. Press
-        Enter or click away to apply.
+        the last one is (<code>1.234,5</code>). A plain number uses the current display unit. Going
+        into a field selects its value, so what you type replaces it. Press Enter (Next on a phone)
+        to apply it and go on to the next size, or click away. A size typed in another unit shows
+        what it was read as for a moment (<code>7'</code> with “= 84 in”). On your first room,
+        before you choose units, the first size you type with its unit (<code>84"</code>,{' '}
+        <code>350 cm</code>) sets the plan's units to that unit, with Undo.
       </p>
       <p>
-        If a number doesn't fit, the field says why and keeps the old value. When it looks like a
-        different unit was meant (<code>60</code> for a sofa is more likely 60 inches than 60 feet),
-        it asks “did you mean 60" (5')?” first. A door or window wider than its wall is made as wide
-        as the wall, and a piece of furniture may be bigger than the room (it is marked as outside
-        the room).
+        If a number doesn't fit, the field says why and keeps what you typed until you change it or
+        press Cancel; the plan is not changed. When it looks like a different unit was meant, it
+        asks first: <code>60</code> for a sofa is more likely 60 inches than 60 feet (“did you mean
+        60 in?”), and <code>132</code> for a room 132 inches, 11'. A door or window wider than its
+        wall is made as wide as the wall, and a piece of furniture may be bigger than the room (it
+        is marked as outside the room).
       </p>
     </section>
 
     <section id="rooms">
       <h2>Rooms &amp; floor plans</h2>
       <p>
-        A plan is one floor with any number of rooms. Room Setup (step 1) starts with a{' '}
+        A plan is one floor with any number of rooms. Room Setup (step 1) has a{' '}
         <strong>Rooms</strong> list: each room has a name, its size and area, and the list shows the
         total area of the floor.
       </p>
@@ -257,8 +277,10 @@ const sections = [
           <strong>Wall</strong> — top, right, bottom or left.
         </li>
         <li>
-          <strong>Position</strong> — distance from the start of the wall (left end for top/bottom
-          walls, top end for side walls).
+          <strong>From left corner</strong> (<strong>From top corner</strong> on a side wall) — how
+          far the door's or window's near edge is from that corner, along the wall. The card also
+          gives its distance from the other corner, and while a door or window is selected or you
+          edit its card, the plan shows both, so you can measure from whichever corner you stand at.
         </li>
         <li>
           <strong>Width</strong> — the opening size; it can't exceed the wall.

@@ -502,7 +502,7 @@ export function repair(input: Json): { doc: Json; repairs: string[] } {
         item.placement = placement;
       }
     }
-    for (const flag of ['locked', 'hidden']) {
+    for (const flag of ['locked', 'hidden', 'rug']) {
       if (item[flag] !== undefined && typeof item[flag] !== 'boolean') {
         delete item[flag];
         note(path, `removed "${flag}" (not true or false)`);

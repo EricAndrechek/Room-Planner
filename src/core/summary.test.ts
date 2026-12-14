@@ -23,6 +23,7 @@ describe('a plan summary', () => {
       windows: 1,
       pieces_placed: 6,
       pieces_set_aside: 0,
+      rugs: 0,
       floor_sqft: 144,
       largest_room_width_ft: 12,
       largest_room_length_ft: 12,

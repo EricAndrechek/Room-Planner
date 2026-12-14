@@ -12,7 +12,7 @@ import { DESIGN_MODES, PIXELS_PER_UNIT } from '../../lib/constants';
 import { feetToDisplay, nudgeStep } from '../../core/units';
 import type { ItemWarning, Point } from '../../core/geometry';
 import { floorBounds, roomName, sharedWalls, type RoomGuide } from '../../core/floor';
-import { itemParts, partsBounds } from '../../core/geometry/shapes';
+import { isRug, itemParts, partsBounds } from '../../core/geometry/shapes';
 import { labelSpot } from '../../core/geometry/labels';
 import { isRectangle, roomBounds, wallFrame } from '../../core/geometry/walls';
 import {
@@ -20,6 +20,7 @@ import {
   doorsOf,
   roomArea,
   roomById,
+  roomOfOpening,
   roomSize,
   shownPieces,
   windowsOf,
@@ -28,6 +29,7 @@ import type { CornerDrag } from '../../hooks/useRoomShape';
 import type { DesignMode, Id, Item, Opening, Plan, Room, Selection, UnitSystem } from '../../types';
 import { FurniturePiece } from './FurniturePiece';
 import { DoorShape, WindowShape } from './Openings';
+import { OpeningMeasures, WallMeasures } from './PlanMeasures';
 
 /** Editing the room's corners (Custom shape, room setup). */
 export interface CornerEditing {
@@ -100,6 +102,8 @@ interface RoomCanvasProps {
   labelItems?: readonly Item[];
   /** A room's label pressed (not dragged): edit that room's size. */
   onEditRoomSize?: (id: Id) => void;
+  /** The door or window to show the distances to both ends of its wall for (selected or edited). */
+  measuredOpeningId?: Id | null;
 }
 
 const GRID_STYLE = {
@@ -145,6 +149,7 @@ export function RoomCanvas({
   ghost = null,
   labelItems,
   onEditRoomSize,
+  measuredOpeningId = null,
 }: RoomCanvasProps) {
   // Where a room handle was pressed, and whether its room was the one being edited then. A tap
   // (a press that ends where it began) on that room's handle edits its size; on another room's,
@@ -169,6 +174,8 @@ export function RoomCanvas({
       ? { transform: `translate(${-bounds.left * P}px, ${-bounds.top * P}px)` }
       : undefined;
   const shared = several ? sharedWalls(plan) : [];
+  const measuredRoom = measuredOpeningId !== null ? roomOfOpening(plan, measuredOpeningId) : null;
+  const measuredOpening = measuredRoom?.openings.find((o) => o.id === measuredOpeningId);
   const isRoomSetup = designMode === DESIGN_MODES.ROOM_SETUP;
   const isActive = (type: Selection['type'], id: Id) =>
     selection?.type === type && selection.id === id;
@@ -188,6 +195,24 @@ export function RoomCanvas({
     height: (b.bottom - b.top) * P,
   });
   const floorSvg = (extra: CSSProperties = {}): CSSProperties => ({ ...box(bounds), ...extra });
+  const piece = (item: Item) => (
+    <FurniturePiece
+      key={item.id}
+      item={item}
+      warning={warnings.get(item.id)}
+      isActive={isActive('item', item.id)}
+      dimmed={isRoomSetup}
+      unitSystem={unitSystem}
+      onPointerDown={onItemPointerDown}
+      onRotatePointerDown={onRotatePointerDown}
+      onSelect={onSelectItem}
+      onExplain={onExplainWarning}
+      explaining={explainingId === item.id}
+      // Only the selected piece (its rotate handle) and flagged ones (their badges) draw
+      // zoom-dependent UI: others keep their memoized render while zooming.
+      zoom={isActive('item', item.id) || flagged(warnings.get(item.id)) ? zoom : 1}
+    />
+  );
   const viewBox = `${bounds.left * P} ${bounds.top * P} ${floorDims.width * P} ${floorDims.height * P}`;
   // Room labels: placed as the export places them (core/geometry/labels.ts), clear of the
   // furniture. Recomputed when the pieces settle (not on every drag frame) and when the zoom
@@ -419,6 +444,14 @@ export function RoomCanvas({
                 ))}
               </svg>
             )}
+            {/* Every wall's length (the room being reshaped shows its own, by its corners). */}
+            <WallMeasures
+              rooms={plan.rooms}
+              zoom={zoom}
+              unitSystem={unitSystem}
+              handles={isRoomSetup}
+              skipRoomId={corners ? room.id : null}
+            />
             {/* The floor's origin, for turning pointer positions into floor coordinates. */}
             <div className="absolute left-0 top-0 w-0 h-0" data-floor-origin aria-hidden="true" />
 
@@ -509,6 +542,8 @@ export function RoomCanvas({
                 );
               })}
 
+            {/* Rugs first, under the doors' swings and the furniture (FurniturePiece). */}
+            {shownPieces(plan).filter(isRug).map(piece)}
             {plan.rooms.flatMap((r) =>
               doorsOf(r).map((door) => (
                 <DoorShape
@@ -541,24 +576,17 @@ export function RoomCanvas({
               )),
             )}
 
-            {shownPieces(plan).map((item) => (
-              <FurniturePiece
-                key={item.id}
-                item={item}
-                warning={warnings.get(item.id)}
-                isActive={isActive('item', item.id)}
-                dimmed={isRoomSetup}
+            {shownPieces(plan)
+              .filter((i) => !isRug(i))
+              .map(piece)}
+            {measuredRoom && measuredOpening && (
+              <OpeningMeasures
+                room={measuredRoom}
+                opening={measuredOpening}
+                zoom={zoom}
                 unitSystem={unitSystem}
-                onPointerDown={onItemPointerDown}
-                onRotatePointerDown={onRotatePointerDown}
-                onSelect={onSelectItem}
-                onExplain={onExplainWarning}
-                explaining={explainingId === item.id}
-                // Only the selected piece (its rotate handle) and flagged ones (their badges) draw
-                // zoom-dependent UI: others keep their memoized render while zooming.
-                zoom={isActive('item', item.id) || flagged(warnings.get(item.id)) ? zoom : 1}
               />
-            ))}
+            )}
             {overlay}
             {picking?.drag && picking.drag.guides.length > 0 && (
               <svg

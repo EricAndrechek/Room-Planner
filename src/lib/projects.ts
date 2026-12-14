@@ -16,6 +16,12 @@ export const defaultProjectName = (date: Date = new Date()): string =>
 
 export const SHARED_PROJECT_NAME = 'Shared Floor Plan';
 
+/** The empty room a first visit starts on: the visitor's own plan. */
+export const FIRST_PROJECT_NAME = 'My room';
+
+/** The sample bedroom ("Try the example"), named so it is never taken for the visitor's own plan. */
+export const EXAMPLE_PROJECT_NAME = 'Example bedroom';
+
 export const projectName = (project: Project): string => project.plan.name;
 
 export const createProject = (
@@ -23,13 +29,17 @@ export const createProject = (
   plan: Plan,
   now: Date = new Date(),
   designMode?: DesignMode,
+  unitsChosen?: boolean,
 ): Project => {
   const iso = now.toISOString();
   return {
     id: generateProjectId(now.getTime()),
     createdAt: iso,
     updatedAt: iso,
-    ui: designMode ? { designMode } : {},
+    ui: {
+      ...(designMode ? { designMode } : {}),
+      ...(unitsChosen === undefined ? {} : { unitsChosen }),
+    },
     plan: { ...plan, name },
   };
 };
@@ -44,13 +54,14 @@ export const updateProjectPlan = (
   plan: Plan,
   designMode: DesignMode,
   now: Date = new Date(),
+  unitsChosen?: boolean,
 ): Project[] =>
   projects.map((p) =>
     p.id === id
       ? {
           ...p,
           plan: { ...plan, name: p.plan.name },
-          ui: { ...p.ui, designMode },
+          ui: { ...p.ui, designMode, ...(unitsChosen === undefined ? {} : { unitsChosen }) },
           updatedAt: now.toISOString(),
         }
       : p,

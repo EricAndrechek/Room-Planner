@@ -29,7 +29,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useNotice } from '../../hooks/useNotice';
 import { useOpenings } from '../../hooks/useOpenings';
-import { usePanZoom, type ViewInsets } from '../../hooks/usePanZoom';
+import { usePanZoom } from '../../hooks/usePanZoom';
 import { usePlanSnapshot } from '../../hooks/usePlanSnapshot';
 import { useScreenState } from '../../hooks/useScreenState';
 import { usePointerDrag } from '../../hooks/usePointerDrag';
@@ -50,10 +50,12 @@ import { floorBounds, roomAt, roomName } from '../../core/floor';
 import type { Point } from '../../core/geometry';
 import { piecesOutside } from '../../core/placement';
 import { movePiecesInside, narrowedOpenings, resizeRoom, type PiecePreset } from '../../lib/edits';
+import { defaultRugSize, type RugSize } from '../../lib/rugs';
 import {
   doorsOf,
   floorArea,
   inventoryPieces,
+  isEmptyPlan,
   itemWarnings,
   openingPlace,
   pieceFrame,
@@ -68,6 +70,7 @@ import {
   withDoc,
 } from '../../lib/plans';
 import { HELP_PATH } from '../../lib/paths';
+import { FIRST_PROJECT_NAME } from '../../lib/projects';
 import { sheetSummary } from '../../lib/sheet';
 import { feetToDisplay, nudgeStep } from '../../core/units';
 import { loadSnapPreference, saveSnapPreference, type PlanStore } from '../../lib/storage';
@@ -81,7 +84,7 @@ import { Header } from './Header';
 import { pieceName, SelectionToolbar, type PieceAction } from './PieceActions';
 import { SetAsideList } from './SetAsideList';
 import { PwaNotices } from './PwaNotices';
-import { PopoverRootContext } from './PopoverRoot';
+import { PlannerContexts } from './unitsAdoption';
 import { RoomCanvas } from './RoomCanvas';
 import { RoomSetupPanel } from './RoomSetupPanel';
 import { ShareModal } from './ShareModal';
@@ -94,17 +97,29 @@ import { FloatingZoomControls } from './ZoomControls';
 import { fixChoices, WarningPopover, warningIssues, type WarningFix } from './WarningPopover';
 import { insideFit, warningFix } from '../../lib/warningFixes';
 
-/** Phones: the mode badge covers the top of the plan (px)... */
-const BADGE_INSET = 40;
-/** ...and, with several rooms, the room chips under it. */
+/**
+ * The mode badge covers the top of the plan (px; it ends 49 px down). The plan is fitted below it
+ * so the top wall's length (drawn outside the wall, PlanMeasures) shows...
+ */
+const BADGE_INSET = 50;
+/** ...and on phones, with several rooms, the room chips under it... */
 const CHIPS_INSET = 48;
+/** ...or on wide screens, the room chips along the bottom (they end 53 px up). */
+const BOTTOM_CHIPS_INSET = 48;
 /** A press on the plan that moves less than this (px) while placing a piece is a tap. */
 const TAP_SLOP_PX = 8;
 /** How long an Undo offer stays (ms). */
 const UNDO_MS = 8000;
+/** A unit system in the "Now measuring in …" notice. */
+const UNIT_WORDS: Record<UnitSystem, string> = {
+  'ft-in': 'feet and inches',
+  ft: 'feet',
+  in: 'inches',
+  m: 'meters',
+  cm: 'centimeters',
+};
 /** ...and the zoom pill and Snap chip ride this far above the sheet (px, with their gap). */
 const FLOATING_ROW_INSET = 60;
-const NO_INSETS: ViewInsets = { top: 0, bottom: 0 };
 
 interface PlannerProps {
   store: PlanStore;
@@ -134,6 +149,9 @@ export function Planner({ store, initial }: PlannerProps) {
   const doors = doorsOf(room);
   const windows = windowsOf(room);
   const [unitSystem, setUnitSystem] = useState<UnitSystem>(initial.unitSystem);
+  // Whether this plan's units were chosen; until they are, a size typed with its unit (84") makes
+  // the plan show that unit (adoptUnits).
+  const [unitsChosen, setUnitsChosen] = useState(initial.unitsChosen);
   const [designMode, setDesignMode] = useState<DesignMode>(initial.designMode);
 
   // Phones (below md): the editor is a bottom sheet over the plan, at peek, half or full height.
@@ -191,8 +209,11 @@ export function Planner({ store, initial }: PlannerProps) {
   const sheetInset = isMobile && detent !== 'full' ? sheet.heights[detent] + FLOATING_ROW_INSET : 0;
   const topInset = BADGE_INSET + (several ? CHIPS_INSET : 0);
   const viewInsets = useMemo(
-    () => (isMobile ? { top: topInset, bottom: sheetInset } : NO_INSETS),
-    [isMobile, sheetInset, topInset],
+    () =>
+      isMobile
+        ? { top: topInset, bottom: sheetInset }
+        : { top: BADGE_INSET, bottom: several ? BOTTOM_CHIPS_INSET : 0 },
+    [isMobile, sheetInset, topInset, several],
   );
   const {
     zoom,
@@ -233,9 +254,15 @@ export function Planner({ store, initial }: PlannerProps) {
     initialProjectId: initial.currentProjectId,
     initialSaved: initial.saveStatus === 'saved',
     initialSavedAt: initial.lastSavedAt,
-    doc: { plan, designMode, unitSystem },
+    doc: { plan, designMode, unitSystem, unitsChosen },
+    // A first visit's empty room is the visitor's own: saved as "My room" (Try the example opens
+    // the sample as a plan of its own).
+    initialNew:
+      initial.firstVisit && !initial.currentProjectId
+        ? { name: FIRST_PROJECT_NAME, source: 'first_visit' }
+        : undefined,
   });
-  const projectName = projects.currentProject?.plan.name ?? 'Untitled';
+  const projectName = projects.currentProject?.plan.name ?? projects.pendingName ?? 'Untitled';
   /** The plan as it is stored, shared and exported: with its name and display units. */
   const doc = useMemo(
     () => withDoc(plan, projectName, unitSystem),
@@ -249,8 +276,8 @@ export function Planner({ store, initial }: PlannerProps) {
   // --- Persistence of the working state ---------------------------------------------
   useEffect(() => void store.saveWorking(doc), [store, doc]);
   useEffect(
-    () => void store.saveUi({ currentPlanId: projects.currentProjectId, designMode }),
-    [store, projects.currentProjectId, designMode],
+    () => void store.saveUi({ currentPlanId: projects.currentProjectId, designMode, unitsChosen }),
+    [store, projects.currentProjectId, designMode, unitsChosen],
   );
   // Storage full or blocked: the plan stays in this tab only. Said once.
   const [storageFailed, setStorageFailed] = useState(() => store.hasFailed());
@@ -309,9 +336,38 @@ export function Planner({ store, initial }: PlannerProps) {
     (units: UnitSystem) => {
       if (units === unitSystem) return;
       setUnitSystem(units);
+      setUnitsChosen(true);
       track('units_changed', { to: units });
     },
     [unitSystem],
+  );
+
+  /**
+   * A size was typed with a unit the plan does not show (84" in feet & inches). While the plan's
+   * units were never chosen, it takes that unit, says so with Undo, and counts as chosen.
+   */
+  const adoptUnits = useCallback(
+    (to: UnitSystem): boolean => {
+      if (unitsChosen || to === unitSystem) return false;
+      const from = unitSystem;
+      setUnitSystem(to);
+      setUnitsChosen(true);
+      track('units_adopted', { from, to });
+      showNotice({
+        key: 'units-adopted',
+        message: `Now measuring in ${UNIT_WORDS[to]}`,
+        timeoutMs: UNDO_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            setUnitSystem(from);
+            dismissNotice('units-adopted');
+          },
+        },
+      });
+      return true;
+    },
+    [unitsChosen, unitSystem, showNotice, dismissNotice],
   );
 
   // --- Undo / redo -----------------------------------------------------------------
@@ -366,6 +422,22 @@ export function Planner({ store, initial }: PlannerProps) {
     },
     [isMobile, reveal],
   );
+  /**
+   * A door's or window's distances to both ends of its wall show while it is selected, or since
+   * its card was last focused (they stay after its field is left, so the change can be checked on
+   * the plan) until something is selected, the floor is tapped or another step is opened.
+   */
+  const [editingOpening, setEditingOpening] = useState<Id | null>(null);
+  const [editingSince, setEditingSince] = useState(selection);
+  if (editingSince !== selection) {
+    setEditingSince(selection);
+    if (selection) setEditingOpening(null);
+  }
+  if (!isRoomSetup && editingOpening !== null) setEditingOpening(null);
+  const measuredOpeningId = isRoomSetup
+    ? (editingOpening ??
+      (selection?.type === 'door' || selection?.type === 'window' ? selection.id : null))
+    : null;
   /** Pan just enough that a piece is not under the sheet (or off the edge). */
   const revealPiece = useCallback(
     (id: Id) => {
@@ -542,8 +614,10 @@ export function Planner({ store, initial }: PlannerProps) {
     projects,
     designMode,
     unitSystem,
+    unitsChosen,
     setDesignMode,
     setUnitSystem,
+    setUnitsChosen,
     setSelection,
     closeFiles: () => setFilesOpen(false),
   });
@@ -641,17 +715,30 @@ export function Planner({ store, initial }: PlannerProps) {
     });
   };
 
-  // --- New plan (the current one is kept) -------------------------------------------------
-  const startNewPlan = (start: NewPlanStart) => {
-    const previous = projects.currentProject?.plan.name;
-    projectActions.newProject(start);
+  // --- New plan, or the example (the current one is kept) -----------------------------------
+  /** Where the plan that was open went, in a notice. */
+  const keptNotice = (done: string, previous: string | null) => {
     const kept = previous ? `"${previous}" is` : 'Your previous plan is';
     // The notice is in the polite toast region, so it is announced too.
     showNotice({
       key: 'new-plan',
-      message: `New plan started. ${kept} still in My Floor Plans.`,
+      message: `${done} ${kept} still in My Floor Plans.`,
       timeoutMs: 5000,
     });
+  };
+  const startNewPlan = (start: NewPlanStart) => {
+    const previous = projects.currentProject?.plan.name ?? projects.pendingName;
+    if (start === 'sample') {
+      if (projectActions.openExample('new_example')) keptNotice('Example opened.', previous);
+      return;
+    }
+    projectActions.newProject(start);
+    keptNotice('New plan started.', previous);
+  };
+  /** "Try the example" in Room Setup, offered while the plan is empty. */
+  const tryExample = () => {
+    const previous = projects.currentProject?.plan.name ?? projects.pendingName;
+    if (projectActions.openExample('example')) keptNotice('Example opened.', previous);
   };
 
   // --- Keyboard ----------------------------------------------------------------------
@@ -681,6 +768,7 @@ export function Planner({ store, initial }: PlannerProps) {
   const deselect = () => {
     sel.clearSelection();
     roomShape.clearCorner();
+    setEditingOpening(null);
     focusCanvas();
   };
   useFloorTap(containerRef, deselect);
@@ -1071,10 +1159,14 @@ export function Planner({ store, initial }: PlannerProps) {
       ? plan.items.find((i) => i.id === colorPickerItemId)
       : undefined;
 
-  // Adding something while the sheet covers the plan lowers it to half, so the new thing shows.
-  const addItem = (preset?: PiecePreset) => {
-    furniture.addItem(preset);
-    lowerSheet();
+  // Adding something while the sheet covers the plan lowers it to half, so the new thing shows. A
+  // rug of a custom size opens its card at the Width field instead, ready to type.
+  const addItem = (preset?: PiecePreset, size?: RugSize | 'custom') => {
+    const item = furniture.addItem(preset, size === 'custom' ? defaultRugSize(unitSystem) : size);
+    // Add Item is above both lists: the new piece's card is in the room's.
+    setFurnitureView('room');
+    if (size === 'custom') openPieceSize(item.id, 'width');
+    else lowerSheet();
   };
   const addDoor = () => {
     openings.addDoor();
@@ -1123,7 +1215,7 @@ export function Planner({ store, initial }: PlannerProps) {
     toastBottom === null ? undefined : ({ '--toast-bottom': `${toastBottom}px` } as CSSProperties);
 
   return (
-    <PopoverRootContext value={popoverRoot}>
+    <PlannerContexts popoverRoot={popoverRoot} adoptUnits={adoptUnits}>
       <div
         className="flex flex-col h-full bg-slate-50 text-slate-800 font-sans overflow-hidden relative"
         style={rootStyle}
@@ -1174,9 +1266,7 @@ export function Planner({ store, initial }: PlannerProps) {
         <div className="flex flex-1 overflow-hidden relative">
           <Sidebar
             designMode={designMode}
-            unitSystem={unitSystem}
             helpHref={HELP_PATH}
-            onUnitSystemChange={changeUnitSystem}
             onDesignModeChange={changeDesignMode}
             sheet={
               isMobile
@@ -1236,6 +1326,8 @@ export function Planner({ store, initial }: PlannerProps) {
               doors={doors}
               windows={windows}
               unitSystem={unitSystem}
+              onUnitSystemChange={changeUnitSystem}
+              onTryExample={isEmptyPlan(plan) ? tryExample : undefined}
               onRoomDimsChange={changeRoomDims}
               shape={roomShape.shape}
               onShapeChange={roomShape.changeShape}
@@ -1248,13 +1340,20 @@ export function Planner({ store, initial }: PlannerProps) {
                 openings.updateDoor(id, patch);
                 showOpening(id);
               }}
-              onDeleteDoor={openings.deleteDoor}
+              onDeleteDoor={(id) => {
+                openings.deleteDoor(id);
+                setEditingOpening(null);
+              }}
               onAddWindow={addWindow}
               onUpdateWindow={(id, patch) => {
                 openings.updateWindow(id, patch);
                 showOpening(id);
               }}
-              onDeleteWindow={openings.deleteWindow}
+              onDeleteWindow={(id) => {
+                openings.deleteWindow(id);
+                setEditingOpening(null);
+              }}
+              onEditOpening={setEditingOpening}
               onChangeWall={changeOpeningWall}
               highlight={latestCard(
                 openings.lastAdded,
@@ -1351,6 +1450,7 @@ export function Planner({ store, initial }: PlannerProps) {
               activeRoomId={activeRoomId}
               labelItems={labelItems}
               onEditRoomSize={(id) => editRoomSize(id, 'plan')}
+              measuredOpeningId={measuredOpeningId}
               rooms={
                 isRoomSetup && several
                   ? { onSelect: selectRoom, onPointerDown: rooms.startRoomDrag, drag: rooms.drag }
@@ -1514,6 +1614,6 @@ export function Planner({ store, initial }: PlannerProps) {
           />
         )}
       </div>
-    </PopoverRootContext>
+    </PlannerContexts>
   );
 }

@@ -23,8 +23,8 @@ import { buildPlanUrl } from '../core/share/plan';
 import type { Plan, Project } from '../types';
 import { applySharedLink, boot, bootFromStorage } from './boot';
 import { changePiece, resizeRoom, takeOutPiece } from './edits';
-import { DEFAULT_PLAN_NAME, samePlan, starterPlan, withDoc } from './plans';
-import { createProject } from './projects';
+import { blankPlan, samePlan, starterPlan, withDoc } from './plans';
+import { FIRST_PROJECT_NAME, createProject } from './projects';
 import {
   KEYS,
   LEGACY_KEYS,
@@ -478,17 +478,24 @@ describe('a full or blocked storage', () => {
 });
 
 describe('robustness', () => {
-  it('empty storage: the starter room, a first visit, no saved plan', () => {
-    const state = bootFromStorage(createPlanStore(createMemoryStorage()), NOW);
-    expect(samePlan(state.plan, starterPlan())).toBe(true);
-    expect(state.plan.name).toBe(DEFAULT_PLAN_NAME);
+  it('empty storage: a first visit, on an empty room of the visitor’s own, no saved plan', () => {
+    const s = createMemoryStorage();
+    const state = bootFromStorage(createPlanStore(s), NOW);
+    // The starter room's size, with nothing in it (the sample is "Try the example").
+    expect(samePlan(state.plan, blankPlan())).toBe(true);
+    expect(state.plan.name).toBe(FIRST_PROJECT_NAME);
     expect(state.unitSystem).toBe('ft-in');
-    // First visit: furniture mode, so the sample pieces can be moved right away.
-    expect(state.designMode).toBe('furniture');
+    // Room Setup: its size comes first.
+    expect(state.designMode).toBe('room-setup');
     expect(state.firstVisit).toBe(true);
     expect(state.currentProjectId).toBeNull();
     expect(state.saveStatus).toBe('unsaved');
     expect(state.projects).toEqual([]);
+    // The next start is not a first visit, and opens the same room.
+    const again = bootFromStorage(createPlanStore(s), LATER);
+    expect(again.firstVisit).toBe(false);
+    expect(again.designMode).toBe('room-setup');
+    expect(samePlan(again.plan, blankPlan())).toBe(true);
   });
 
   it('a stored v3 layout without a stored mode keeps room setup (returning visitors)', () => {
@@ -554,6 +561,23 @@ describe('opening share links at boot', () => {
     expect(persisted.projects).toEqual(result.state.projects);
   });
 
+  it('a first visit through a link opens it in Furniture, and saves no empty room', async () => {
+    const s = createMemoryStorage();
+    const result = await boot(originalLinks.ftIn.url, createPlanStore(s), NOW);
+    expect(result.state.firstVisit).toBe(true);
+    expect(result.state.designMode).toBe('furniture');
+    expect(result.state.projects.map((p) => p.plan.name)).toEqual(['Café Plan']);
+    expect(createPlanStore(s).load(LATER).designMode).toBe('furniture');
+  });
+
+  it('a returning visitor opens a link in the step they were in', async () => {
+    const s = createMemoryStorage();
+    bootFromStorage(createPlanStore(s), NOW);
+    const result = await boot(originalLinks.ftIn.url, createPlanStore(s), LATER);
+    expect(result.state.firstVisit).toBe(false);
+    expect(result.state.designMode).toBe('room-setup');
+  });
+
   it('re-opening the same link reuses the existing project (no duplicates)', async () => {
     const s = createMemoryStorage();
     const first = await boot(originalLinks.ftIn.url, createPlanStore(s));
@@ -611,11 +635,36 @@ describe('opening share links at boot', () => {
     expect(state.currentProjectId).toBe(state.projects[1]!.id);
   });
 
-  it('keeps this device’s units', async () => {
-    const s = createMemoryStorage({ [LEGACY_KEYS.units]: 'cm' });
-    const result = await boot(originalLinks.meters.url, createPlanStore(s));
-    expect(result.state.unitSystem).toBe('cm');
-    expect(result.state.plan.settings?.unitSystem).toBe('cm');
+  it('shows a link in the units it carries, whatever this device used last', async () => {
+    // A metric link opened by someone last in feet & inches stays metric (and the units count as
+    // chosen, so a size typed in feet does not switch it).
+    const metric = await buildPlanUrl('https://example.com/', withDoc(starterPlan(), 'Flat', 'm'));
+    const s = createMemoryStorage({
+      [LEGACY_KEYS.units]: 'ft-in',
+      [LEGACY_KEYS.mode]: 'furniture',
+    });
+    const result = await boot(metric, createPlanStore(s));
+    expect(result.state.unitSystem).toBe('m');
+    expect(result.state.plan.settings?.unitSystem).toBe('m');
+    expect(result.state.unitsChosen).toBe(true);
+    expect(result.state.projects.at(-1)!.plan.settings?.unitSystem).toBe('m');
+    expect(createPlanStore(s).load(LATER).unitSystem).toBe('m');
+    // The first app's links carry their units too.
+    const v3 = await boot(
+      originalLinks.meters.url,
+      createPlanStore(createMemoryStorage({ [LEGACY_KEYS.units]: 'cm' })),
+    );
+    expect(v3.state.unitSystem).toBe('m');
+  });
+
+  it('a link without units shows in this device’s', () => {
+    const s = createMemoryStorage({ [LEGACY_KEYS.units]: 'cm', [LEGACY_KEYS.mode]: 'furniture' });
+    const store = createPlanStore(s);
+    const before = bootFromStorage(store, NOW);
+    const plan = { ...starterPlan(), settings: undefined };
+    const { state } = applySharedLink(before, { plan, name: 'Bare' }, store, LATER);
+    expect(state.unitSystem).toBe('cm');
+    expect(state.plan.settings?.unitSystem).toBe('cm');
   });
 
   it('a link holding a floor of several rooms opens it (PR 9)', async () => {
@@ -634,6 +683,58 @@ describe('opening share links at boot', () => {
     );
     expect(result.shared).toBeNull();
     expect(result.linkProblem).toEqual({ kind: 'damaged' });
+  });
+});
+
+describe("whether a plan's units were chosen", () => {
+  it('a first visit: not chosen, and stays so after a reload', () => {
+    const s = createMemoryStorage();
+    expect(bootFromStorage(createPlanStore(s), NOW).unitsChosen).toBe(false);
+    expect(json(s, KEYS.ui)).toMatchObject({ unitsChosen: false });
+    expect(bootFromStorage(createPlanStore(s), LATER).unitsChosen).toBe(false);
+  });
+
+  it('a returning visitor from before (no flag anywhere): chosen', () => {
+    const s = fixture(originalStorage);
+    expect(bootFromStorage(createPlanStore(s), NOW).unitsChosen).toBe(true);
+    expect(bootFromStorage(createPlanStore(s), LATER).unitsChosen).toBe(true);
+  });
+
+  it("the working plan's flag is saved with the ui state, and the saved plan's with it", () => {
+    const s = createMemoryStorage();
+    const store = createPlanStore(s);
+    const state = bootFromStorage(store, NOW);
+    const project = createProject('Mine', state.plan, NOW, 'room-setup', false);
+    expect(project.ui).toEqual({ designMode: 'room-setup', unitsChosen: false });
+    store.savePlans([project]);
+    store.saveUi({ currentPlanId: project.id, designMode: 'room-setup', unitsChosen: true });
+    expect(createPlanStore(s).load(LATER).unitsChosen).toBe(true);
+    // Without the ui state's flag, the current saved plan's says.
+    s.setItem(KEYS.ui, JSON.stringify({ currentPlanId: project.id, designMode: 'room-setup' }));
+    expect(createPlanStore(s).load(LATER).unitsChosen).toBe(false);
+    // Saving the ui state without a flag keeps the stored one.
+    store.saveUi({ currentPlanId: project.id, designMode: 'furniture', unitsChosen: true });
+    store.saveUi({ currentPlanId: project.id, designMode: 'furniture' });
+    expect(json(s, KEYS.ui)).toMatchObject({ unitsChosen: true });
+  });
+
+  it("a link that carries units counts as chosen; one without keeps the device's", async () => {
+    const withUnits = await buildPlanUrl(
+      'https://example.com/',
+      withDoc(starterPlan(), 'Shared', 'cm'),
+    );
+    const s1 = createMemoryStorage();
+    const opened = await boot(withUnits, createPlanStore(s1), NOW);
+    expect(opened.state.unitsChosen).toBe(true);
+    expect(opened.state.projects[0]!.ui?.unitsChosen).toBe(true);
+    expect(createPlanStore(s1).load(LATER).unitsChosen).toBe(true);
+
+    const s2 = createMemoryStorage();
+    const store = createPlanStore(s2);
+    const before = bootFromStorage(store, NOW);
+    const plan = { ...starterPlan(), settings: undefined };
+    const { state } = applySharedLink(before, { plan, name: 'Bare' }, store, LATER);
+    expect(state.unitsChosen).toBe(false);
   });
 });
 

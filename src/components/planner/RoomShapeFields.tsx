@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { roomConfirmAboveFeet, roomMaxFeet } from '../../core/units';
 import {
   lShapeOf,
@@ -32,7 +32,8 @@ interface RoomShapeFieldsProps {
   unitSystem: UnitSystem;
   inputClass: string;
   smallInputClass: string;
-  onShapeChange: (shape: ShapeChoice) => void;
+  /** Shown at the end of the heading's row (the "Try the example" offer). */
+  action?: ReactNode;
   onRoomDimsChange: (dims: RoomDims) => void;
   onLShapeChange: (l: LShape) => void;
   /** False if the wall cannot have that length (walls would cross). */
@@ -42,10 +43,11 @@ interface RoomShapeFieldsProps {
 }
 
 /**
- * The room's shape in the Room Setup panel: the Shape control, then the fields for it, Width and
+ * The room's size at the top of the Room Setup panel, in the fields for its shape: Width and
  * Length for a rectangle, the overall size and the cut-out corner for an L, and for a Custom
  * outline the wall list (each wall's length, editable, and its angle), which is the precise and
- * keyboard path next to dragging the corners on the plan. The area is shown for every shape.
+ * keyboard path next to dragging the corners on the plan. The area is shown for every shape. The
+ * Shape control itself (`RoomShapePicker`) is further down the panel: the size comes first.
  */
 export function RoomShapeFields(props: RoomShapeFieldsProps) {
   const { room, shape, unitSystem, inputClass, smallInputClass } = props;
@@ -84,6 +86,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
         messageLabel={label}
         label={`Room ${label.toLowerCase()}`}
         field={`room-${key === 'width' ? 'width' : 'length'}`}
+        next={key === 'width' ? fid('room', 'height') : undefined}
         unitSystem={unitSystem}
       />
     </div>
@@ -93,19 +96,9 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
 
   return (
     <section data-testid="room-shape">
-      <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-        Room Dimensions
-      </h2>
-      <div className="mb-3">
-        <span className="block text-xs font-medium mb-1" aria-hidden="true">
-          Shape
-        </span>
-        <Segmented
-          label="Room shape"
-          options={SHAPES}
-          value={shape}
-          onChange={props.onShapeChange}
-        />
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Room size</h2>
+        {props.action}
       </div>
 
       {shape === 'rect' && (
@@ -166,6 +159,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
                 messageLabel="Cut width"
                 label="Cut-out width"
                 field="room-cut-width"
+                next={fid('cut-length')}
                 unitSystem={unitSystem}
               />
             </div>
@@ -233,6 +227,7 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
                       max={max}
                       label={`Wall ${w + 1} length`}
                       field="room-wall-length"
+                      next={w + 1 < room.outline.length ? fid('wall', w + 1) : undefined}
                       unitSystem={unitSystem}
                     />
                   </div>
@@ -260,6 +255,22 @@ export function RoomShapeFields(props: RoomShapeFieldsProps) {
         Total area: <strong data-testid="room-area">{areaText(area, unitSystem)}</strong>
         {shape !== 'rect' && <span> · {room.outline.length} walls</span>}
       </div>
+    </section>
+  );
+}
+
+/** Rectangle, L-shape or Custom: which fields the room's size has (`RoomShapeFields`). */
+export function RoomShapePicker({
+  shape,
+  onShapeChange,
+}: {
+  shape: ShapeChoice;
+  onShapeChange: (shape: ShapeChoice) => void;
+}) {
+  return (
+    <section>
+      <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Room shape</h2>
+      <Segmented label="Room shape" options={SHAPES} value={shape} onChange={onShapeChange} />
     </section>
   );
 }

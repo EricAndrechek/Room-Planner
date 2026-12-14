@@ -110,7 +110,7 @@ test('the whole app works offline', async ({ page, context }) => {
   await ready(page);
   await expect(page.getByRole('heading', { name: 'Offline plan' })).toBeVisible();
   await openStep(page, 'furniture');
-  await page.getByRole('button', { name: 'Add Item' }).click();
+  await page.getByRole('button', { name: 'Add Item', exact: true }).click();
   await expect(page.getByRole('button', { name: /^New Item,/ })).toBeVisible();
   await expect(page.getByTestId('save-status')).toContainText('Saved');
 
@@ -233,7 +233,7 @@ async function watchUpdateToast(page: Page) {
 /** An edit (a piece added): undo history, which an update must not throw away. */
 async function edit(page: Page) {
   await openStep(page, 'furniture');
-  await page.getByRole('button', { name: 'Add Item' }).click();
+  await page.getByRole('button', { name: 'Add Item', exact: true }).click();
   await expect(page.getByTestId('save-status')).toContainText('Saved');
 }
 
@@ -468,7 +468,7 @@ test('asks for persistent storage once, after the first save', async ({ page }) 
     page.evaluate(() => (window as unknown as { __persistCalls: number }).__persistCalls);
   await expect.poll(calls).toBe(1);
   await openStep(page, 'furniture');
-  await page.getByRole('button', { name: 'Add Item' }).click();
+  await page.getByRole('button', { name: 'Add Item', exact: true }).click();
   await expect(page.getByTestId('save-status')).toContainText('Saved');
   expect(await calls()).toBe(1);
 });

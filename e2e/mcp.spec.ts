@@ -213,15 +213,13 @@ test('read_plan reads a link the app made', async ({ page, baseURL }) => {
   const appLink = await page.locator('#share-url').inputValue();
   const r = await readPlan({ url: appLink }, new URL(baseURL!).origin);
   expect(r.isError, r.text).toBeFalsy();
-  // The app shares in its display unit (feet and inches here), so the plan comes back in feet.
+  // The app opened the plan in its own unit (inches) and shares in it, so it comes back in inches.
+  // (A link opens in the Items step: "Measure in" is in the Room step, so read the stored plan.)
+  expect((await workingPlan(page)).settings?.unitSystem).toBe('in');
   const plan = (r.structured as { plan: typeof bedroom }).plan;
-  expect(plan.unit).toBe('ft');
+  expect(plan.unit).toBe('in');
   expect(
-    plan.items.map((i) => [
-      i.label,
-      +(i.placement.x * 12).toFixed(3),
-      +(i.placement.y * 12).toFixed(3),
-    ]),
+    plan.items.map((i) => [i.label, +i.placement.x.toFixed(3), +i.placement.y.toFixed(3)]),
   ).toEqual(bedroom.items.map((i) => [i.label, i.placement.x, i.placement.y]));
 });
 

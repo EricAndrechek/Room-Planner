@@ -6,7 +6,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { animationsSettled, announcements, openStep, recordAnnouncements, viewPlan } from './ui';
-import { workingPlan } from './storage';
+import { startFromExample, workingPlan } from './storage';
 
 async function ready(page: Page) {
   await page.waitForSelector('html[data-planner-ready]');
@@ -60,6 +60,7 @@ const storedItem = async (page: Page, label: string) =>
 test('change a piece shape in its card: L with its cut corner and size, round, and back', async ({
   page,
 }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await recordAnnouncements(page);
@@ -118,6 +119,7 @@ test('change a piece shape in its card: L with its cut corner and size, round, a
 });
 
 test('Add Item offers an L-shaped sofa and a round table', async ({ page }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await openStep(page, 'furniture');
@@ -127,6 +129,7 @@ test('Add Item offers an L-shaped sofa and a round table', async ({ page }) => {
     /New item\s*3' × 2'/,
     /L-shaped sofa\s*9' × 7'/,
     /Round table\s*4' across/,
+    /Rug\s*3' × 5' to 9' × 12'/,
   ]);
   await menu.getByRole('button', { name: /Round table/ }).click();
   await expect(menu).toHaveCount(0);

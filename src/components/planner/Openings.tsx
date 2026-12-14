@@ -2,7 +2,8 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { DOOR_TYPES, PIXELS_PER_UNIT } from '../../lib/constants';
 import { SWING_ARC_STROKE, doorStyles, doorSvg, windowStyles } from './openingStyles';
 import { feetToDisplay } from '../../core/units';
-import { openingPlace, roomSize, theWall } from '../../lib/plans';
+import { wallLength } from '../../core/geometry/walls';
+import { openingPlace, positionCorners, roomSize, theWall } from '../../lib/plans';
 import type { Opening, Room, UnitSystem } from '../../types';
 
 interface OpeningProps {
@@ -33,10 +34,14 @@ const handleScale = (handle: { width?: unknown }, zoom: number) => {
   } as CSSProperties;
 };
 
+/** What a handle says: the opening's size and wall, and how far it is from both ends of the wall. */
 const handleLabel = (kind: 'Door' | 'Window', room: Room, o: Opening, unitSystem: UnitSystem) => {
   const { wall, position, width } = openingPlace(room, o);
   const type = kind === 'Door' ? o.type : undefined;
-  return `${kind} handle${type ? ` (${DOOR_TYPES.find((t) => t.value === type)?.label ?? type})` : ''}, ${feetToDisplay(width, unitSystem)} wide on ${theWall(room, wall)}, ${feetToDisplay(position, unitSystem)} along the wall. Arrow keys slide it.`;
+  const { from, to } = positionCorners(room, wall);
+  const rest = Math.max(0, wallLength(room, wall) - position - width);
+  const show = (feet: number) => feetToDisplay(feet, unitSystem);
+  return `${kind} handle${type ? ` (${DOOR_TYPES.find((t) => t.value === type)?.label ?? type})` : ''}, ${show(width)} wide on ${theWall(room, wall)}, ${show(position)} from its ${from} corner and ${show(rest)} from its ${to} corner. Arrow keys slide it.`;
 };
 
 export function DoorShape({

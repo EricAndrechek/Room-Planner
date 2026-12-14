@@ -7,11 +7,17 @@ async function ready(page: Page) {
   await page.waitForTimeout(700);
 }
 
-test('a fresh visitor sees a clean sample room, and can clear it and undo', async ({ page }) => {
+test('the example is a clean sample room, and can be cleared and the clearing undone', async ({
+  page,
+}) => {
   await page.goto('/');
   await ready(page);
+  // A first visit is an empty room of the visitor's own; the example is one tap away.
+  await expect(page.getByRole('button', { name: /^Bed,/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Try the example' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Example bedroom' })).toBeVisible();
 
-  // No collision / out-of-bounds warnings on the default layout.
+  // No collision / out-of-bounds warnings on the example's layout.
   await expect(page.getByText(/Overlapping|Outside room/)).toHaveCount(0);
 
   await openStep(page, 'furniture');

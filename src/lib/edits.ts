@@ -14,9 +14,9 @@ import {
   moveInside,
   wallSpots,
 } from '../core/placement';
-import { activePieces, partsOverlap, roomOf } from '../core/check';
+import { activePieces, partsOverlap, piecesOnLayer, roomOf } from '../core/check';
 import { besideRoom, overlappedRooms, roomAt, roomName } from '../core/floor';
-import { itemParts } from '../core/geometry/shapes';
+import { isRug, itemParts } from '../core/geometry/shapes';
 import { GEOMETRY_EPSILON, normalizeDegrees, type Point } from '../core/geometry';
 import {
   addItem,
@@ -390,8 +390,9 @@ export const narrowedOpenings = (before: Plan, after: Plan): Opening[] => {
 export const NEW_PIECE = { width: 3, depth: 2 };
 
 /**
- * What "Add Item" can add: a plain piece, or one of two starters with a shape (a 9' x 7'
- * sectional with a 6' x 4' cut, so 3' deep arms; a 4' round table).
+ * What "Add Item" can add: a plain piece, or one of the starters with a shape (a 9' x 7'
+ * sectional with a 6' x 4' cut, so 3' deep arms; a 4' round table) or a rug (5' x 8' unless a
+ * size is picked, lib/rugs.ts).
  */
 export const PIECE_PRESETS = {
   new: { label: 'New Item', shape: 'rect', ...NEW_PIECE },
@@ -403,33 +404,52 @@ export const PIECE_PRESETS = {
     cut: { corner: 'tr', width: 6, depth: 4 },
   },
   'round-table': { label: 'Round table', shape: 'ellipse', width: 4, depth: 4 },
-} as const satisfies Record<string, Pick<Item, 'label' | 'shape' | 'width' | 'depth' | 'cut'>>;
+  rug: { label: 'Rug', shape: 'rect', width: 5, depth: 8, rug: true },
+} as const satisfies Record<
+  string,
+  Pick<Item, 'label' | 'shape' | 'width' | 'depth' | 'cut' | 'rug'>
+>;
 
 export type PiecePreset = keyof typeof PIECE_PRESETS;
 
-/** A new piece (`preset`) at the free spot nearest the middle of the room (`roomId`, else the first). */
+/**
+ * A new piece (`preset`, in `size` when given) at the free spot nearest the middle of the room
+ * (`roomId`, else the first). A rug lies with its long side along the room's longer side, as rugs
+ * are laid, and keeps clear of the other rugs only (`furnitureSpotBox`).
+ */
 export function addPiece(
   plan: Plan,
   color: string,
   preset: PiecePreset = 'new',
   roomId?: Id,
+  size?: { width: number; depth: number },
 ): { plan: Plan; item: Item } {
-  const p: Pick<Item, 'label' | 'shape' | 'width' | 'depth' | 'cut'> = PIECE_PRESETS[preset];
-  const corner = furnitureSpotBox(plan, roomById(plan, roomId), {
-    width: p.width,
-    height: p.depth,
+  const p: Pick<Item, 'label' | 'shape' | 'width' | 'depth' | 'cut' | 'rug'> =
+    PIECE_PRESETS[preset];
+  const room = roomById(plan, roomId);
+  let { width, depth } = size ?? p;
+  if (p.rug) {
+    const b = roomBounds(room);
+    const [short, long] = [Math.min(width, depth), Math.max(width, depth)];
+    [width, depth] = b.right - b.left >= b.bottom - b.top ? [long, short] : [short, long];
+  }
+  const corner = furnitureSpotBox(plan, room, {
+    width,
+    height: depth,
     shape: p.shape,
     cut: p.cut,
+    rug: p.rug,
   });
   const item: Item = {
     id: nextId(plan, 'item'),
     label: p.label,
     color,
     shape: p.shape,
-    width: p.width,
-    depth: p.depth,
+    width,
+    depth,
     ...(p.cut && { cut: { ...p.cut } }),
-    placement: { x: corner.x + p.width / 2, y: corner.y + p.depth / 2, rotation: 0 },
+    ...(p.rug && { rug: true }),
+    placement: { x: corner.x + width / 2, y: corner.y + depth / 2, rotation: 0 },
   };
   return { plan: addItem(plan, item), item };
 }
@@ -520,6 +540,7 @@ export const homeRoom = (plan: Plan, item: Item): Room => {
 export function movePiecesInside(plan: Plan): Plan {
   let changed = false;
   const parts = new Map(activePieces(plan).map((p) => [p.item.id, p.parts]));
+  const rugs = new Set(plan.items.filter(isRug).map((i) => i.id));
   const items = plan.items.map((i) => {
     if (i.hidden || !i.placement) return i;
     const own = parts.get(i.id);
@@ -529,7 +550,10 @@ export function movePiecesInside(plan: Plan): Plan {
       const { dx, dy } = insideShift(i, room);
       if (Math.abs(dx) < GEOMETRY_EPSILON && Math.abs(dy) < GEOMETRY_EPSILON) return i;
     }
-    const others = [...parts].filter(([id]) => id !== i.id).map(([, p]) => p);
+    // Clear of the pieces on its own layer (core/check.ts, `piecesOnLayer`).
+    const others = [...parts]
+      .filter(([id]) => id !== i.id && rugs.has(id) === isRug(i))
+      .map(([, p]) => p);
     const next = moveInside(i, room, others);
     if (next === i) return i;
     changed = true;
@@ -547,7 +571,7 @@ export function movePiecesInside(plan: Plan): Plan {
 export function movePieceInside(plan: Plan, id: Id): Plan {
   const item = plan.items.find((i) => i.id === id);
   if (!item?.placement || item.hidden) return plan;
-  const others = activePieces(plan)
+  const others = piecesOnLayer(plan, isRug(item))
     .filter((p) => p.item.id !== id)
     .map((p) => p.parts);
   const next = moveInside(item, homeRoom(plan, item), others);
@@ -564,7 +588,7 @@ export function turnPieceInside(plan: Plan, id: Id): Plan {
   if (!item?.placement || item.hidden) return plan;
   const rotation = normalizeDegrees(item.placement.rotation + 90);
   const turned: Item = { ...item, placement: { ...item.placement, rotation } };
-  const others = activePieces(plan)
+  const others = piecesOnLayer(plan, isRug(item))
     .filter((p) => p.item.id !== id)
     .map((p) => p.parts);
   const next = moveInside(turned, homeRoom(plan, item), others);
@@ -606,7 +630,7 @@ export function placePieceAt(plan: Plan, id: Id, at: Point): Plan {
   if (!room) return plan;
   const { hidden: _hidden, ...rest } = item;
   let next: Item = { ...rest, placement: { x: round4(at.x), y: round4(at.y), rotation: 0 } };
-  const others = activePieces(plan).map((p) => p.parts);
+  const others = piecesOnLayer(plan, isRug(item)).map((p) => p.parts);
   next = moveInside(next, room, others);
   return { ...plan, items: plan.items.map((i) => (i.id === id ? next : i)) };
 }
@@ -625,7 +649,7 @@ export function duplicatePiece(plan: Plan, id: Id): { plan: Plan; item: Item } |
   const w = Math.max(...b.map((p) => p.x)) - Math.min(...b.map((p) => p.x));
   const h = Math.max(...b.map((p) => p.y)) - Math.min(...b.map((p) => p.y));
   const room = roomOf(parts, plan) ?? roomAt(plan, item.placement);
-  const others = activePieces(plan).map((p) => p.parts);
+  const others = piecesOnLayer(plan, isRug(item)).map((p) => p.parts);
   const { locked: _l, hidden: _h, ...rest } = item;
   const copyAt = (dx: number, dy: number): Item => ({
     ...rest,

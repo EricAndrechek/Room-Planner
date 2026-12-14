@@ -270,6 +270,7 @@ export const FurnitureCard = memo(function FurnitureCard({
                 label={`Width of ${item.label}`}
                 field="item-width"
                 id={fieldId('width')}
+                next={fieldId('depth')}
                 unitSystem={unitSystem}
               />
             </div>
@@ -311,6 +312,7 @@ export const FurnitureCard = memo(function FurnitureCard({
                 label={`X position of ${item.label}`}
                 field="item-x"
                 id={fieldId('x')}
+                next={fieldId('y')}
                 unitSystem={unitSystem}
               />
             </div>

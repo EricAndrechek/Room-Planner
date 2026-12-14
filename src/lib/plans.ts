@@ -60,7 +60,7 @@ const piece = (
 });
 
 /**
- * The sample bedroom a first visit (and "New plan") starts from: a 12' x 12' room with the bed
+ * The sample bedroom "Try the example" opens (as "Example bedroom"): a 12' x 12' room with the bed
  * under the window, clear of the door swing, nothing overlapping and everything inside the room
  * (defaults.test.ts). It is the v3 starter room as the 3 -> 4 migration reads it (plans.test.ts).
  */
@@ -104,7 +104,10 @@ export const starterPlan = (): Plan => ({
   ],
 });
 
-/** An empty room of the starter size: no doors, windows or furniture ("Start blank"). */
+/**
+ * An empty room of the starter size: no doors, windows or furniture. A first visit starts on it,
+ * and so does "Start blank".
+ */
 export const blankPlan = (): Plan => ({
   version: 4,
   name: DEFAULT_PLAN_NAME,
@@ -112,6 +115,10 @@ export const blankPlan = (): Plan => ({
   rooms: [{ id: 'room-1', outline: rectOutline(12, 12), openings: [] }],
   items: [],
 });
+
+/** Nothing in it yet: one room, no doors or windows, no pieces (placed or set aside). */
+export const isEmptyPlan = (plan: Pick<Plan, 'rooms' | 'items'>): boolean =>
+  plan.rooms.length === 1 && plan.rooms[0]!.openings.length === 0 && plan.items.length === 0;
 
 // --- Rooms ------------------------------------------------------------------------------------
 
@@ -235,6 +242,26 @@ export const openingPlace = (room: Pick<Room, 'outline'>, o: Opening): OpeningPl
   return { wall: o.wall, position, width, hinge: hingeAtEnd ? 'right' : 'left' };
 };
 
+/** A corner of a wall as seen on the plan: the end of the wall it is at. */
+export type WallEnd = 'left' | 'right' | 'top' | 'bottom';
+
+/**
+ * The corners an opening's `position` is measured from (`from`) and towards (`to`), as seen on the
+ * plan: left and right on a wall that runs across, top and bottom on one that runs up and down (a
+ * steep wall too, whose drawing may start at its bottom end).
+ */
+export const positionCorners = (
+  room: Pick<Room, 'outline'>,
+  wall: number,
+): { from: WallEnd; to: WallEnd } => {
+  const { along } = drawingFrame(room, wall);
+  if (Math.abs(along.y) > Math.abs(along.x) + 1e-9) {
+    return along.y > 0 ? { from: 'top', to: 'bottom' } : { from: 'bottom', to: 'top' };
+  }
+  // A drawing frame runs left to right whenever the wall runs across.
+  return { from: 'left', to: 'right' };
+};
+
 /** The v4 `hinge` for a hinge on the `side` (as drawn) of wall `wall`. */
 export const hingeFor = (
   room: Pick<Room, 'outline'>,
@@ -282,6 +309,8 @@ export interface PiecePatch {
   rotation?: number;
   locked?: boolean;
   hidden?: boolean;
+  /** A rug or mat (true), or furniture again (false). */
+  rug?: boolean;
   /** Another shape in the same box; an L gets `defaultCut` unless `cut` is given. */
   shape?: Item['shape'];
   /** An L's cut, merged into the current one. */
@@ -294,7 +323,7 @@ export interface PiecePatch {
  * never move a piece by a rounding error. An L's cut is kept inside its box.
  */
 export function patchPiece(item: Item, patch: PiecePatch): Item {
-  const { x, y, rotation, locked, hidden, shape, cut, ...fields } = patch;
+  const { x, y, rotation, locked, hidden, rug, shape, cut, ...fields } = patch;
   const next: Item = { ...item, ...fields };
   if (shape !== undefined) next.shape = shape;
   if (next.shape === 'l') {
@@ -323,13 +352,14 @@ export function patchPiece(item: Item, patch: PiecePatch): Item {
       rotation: normalizeDegrees(rotation),
     };
   }
-  const flag = (key: 'locked' | 'hidden', on: boolean | undefined) => {
+  const flag = (key: 'locked' | 'hidden' | 'rug', on: boolean | undefined) => {
     if (on === undefined) return;
     if (on) next[key] = true;
     else delete next[key];
   };
   flag('locked', locked);
   flag('hidden', hidden);
+  flag('rug', rug);
   return next;
 }
 

@@ -74,6 +74,11 @@ export function describeLayoutChange(prev: Plan, next: Plan, unitSystem: UnitSys
     if (!!old.locked !== !!item.locked) {
       parts.push(`${item.label} ${item.locked ? 'locked' : 'unlocked'}`);
     }
+    if (!!old.rug !== !!item.rug) {
+      parts.push(
+        `${item.label} is ${item.rug ? 'now a rug: furniture can stand on it' : 'no longer a rug'}`,
+      );
+    }
   }
   const nextIds = new Set(next.items.map((i) => i.id));
   for (const old of prev.items) if (!nextIds.has(old.id)) parts.push(`${old.label} removed`);

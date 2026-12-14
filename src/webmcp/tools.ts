@@ -332,7 +332,7 @@ export function createTools(host: WebMcpHost): WebMcpTool[] {
     check_layout: {
       title: 'Check the layout',
       description:
-        'The layout problems the plan shows: pieces that overlap or are outside the rooms (errors); pieces in a door swing or doorway, overlapping doors and windows, overlapping rooms (warnings); gaps from 6 in up to minClearance (tight_clearance, info). Each issue is {code, severity, message, ids}, ids naming the piece first. Returns {ok, issues}; ok is true when nothing is an error or a warning.',
+        'The layout problems the plan shows: pieces that overlap or are outside the rooms (errors); pieces in a door swing or doorway, overlapping doors and windows, overlapping rooms (warnings); gaps from 6 in up to minClearance (tight_clearance, info). A rug (rug: true) is checked for being outside the rooms only. Each issue is {code, severity, message, ids}, ids naming the piece first. Returns {ok, issues}; ok is true when nothing is an error or a warning.',
       annotations: { readOnlyHint: true },
       run: ({ minClearance }) => {
         const plan = host.plan();
@@ -349,7 +349,7 @@ export function createTools(host: WebMcpHost): WebMcpTool[] {
 
     add_item: {
       title: 'Add a piece of furniture',
-      description: `Add a piece of furniture. With placement it goes exactly there; with place: true, into a free spot of the room roomId (default: the first room); otherwise it is set aside (kept off the plan, in the Set aside list). Shape "rect" (default), "ellipse", or "l" with a cut (a default cut if left out). Returns {item, issues}. ${EDIT}\n${FORMAT}`,
+      description: `Add a piece of furniture. With placement it goes exactly there; with place: true, into a free spot of the room roomId (default: the first room); otherwise it is set aside (kept off the plan, in the Set aside list). Shape "rect" (default), "ellipse", or "l" with a cut (a default cut if left out). rug: true makes it a rug or mat, drawn under the furniture, which stands on it (a free spot for a rug keeps clear of other rugs only). Returns {item, issues}. ${EDIT}\n${FORMAT}`,
       run: (a) => {
         const plan = host.plan();
         const room = roomArg(plan, a.roomId);
@@ -377,6 +377,7 @@ export function createTools(host: WebMcpHost): WebMcpTool[] {
           }),
           ...(a.locked && { locked: true }),
           ...(a.hidden && { hidden: true }),
+          ...(a.rug && { rug: true }),
           ...(a.notes && { notes: a.notes }),
         };
         if (a.placement) {
@@ -401,7 +402,7 @@ export function createTools(host: WebMcpHost): WebMcpTool[] {
 
     update_item: {
       title: 'Change a piece of furniture',
-      description: `Change a piece: label, size, colour, shape and cut, notes, locked, hidden, or move and turn it with placement (each part optional; a set-aside piece needs x and y and is put on the plan). A size change keeps the centre. A locked piece changes only with locked: false in the same call. Returns {item, issues}. ${EDIT}\n${FORMAT}`,
+      description: `Change a piece: label, size, colour, shape and cut, notes, locked, hidden, rug (a rug or mat), or move and turn it with placement (each part optional; a set-aside piece needs x and y and is put on the plan). A size change keeps the centre. A locked piece changes only with locked: false in the same call. Returns {item, issues}. ${EDIT}\n${FORMAT}`,
       run: (a) => {
         const plan = host.plan();
         const item = findItem(plan, a.id);
@@ -454,7 +455,7 @@ export function createTools(host: WebMcpHost): WebMcpTool[] {
             rotation: normalizeDegrees(a.placement.rotation ?? at?.rotation ?? 0),
           };
         }
-        for (const key of ['locked', 'hidden'] as const) {
+        for (const key of ['locked', 'hidden', 'rug'] as const) {
           if (a[key] === true) next[key] = true;
           else if (a[key] === false) delete next[key];
         }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { animationsSettled, openStep, setDetent, viewPlan } from './ui';
-import { storedPieces } from './storage';
+import { startFromExample, storedPieces } from './storage';
 import { seriousViolations } from './axe';
 
 /** Wait for the island to mount and the initial auto-fit zoom to settle. */
@@ -33,10 +33,19 @@ for (const [name, viewport] of [
       await expectNoSeriousViolations(page);
     });
 
+    test('the example (its pieces and their cards) has no serious violations', async ({ page }) => {
+      await startFromExample(page);
+      await page.goto('/');
+      await ready(page);
+      await openStep(page, 'furniture');
+      await expectNoSeriousViolations(page);
+    });
+
     test('the phone editor sheet at peek, half and full has no serious violations', async ({
       page,
     }) => {
       test.skip(viewport.width >= 768, 'phones get the bottom sheet');
+      await startFromExample(page);
       await page.goto('/');
       await ready(page);
       for (const detent of ['peek', 'half', 'full'] as const) {
@@ -52,6 +61,7 @@ for (const [name, viewport] of [
     });
 
     test('planner with a dialog open has no serious violations', async ({ page }) => {
+      await startFromExample(page);
       await page.goto('/');
       await ready(page);
       await page.getByRole('button', { name: 'Share / Save' }).click();
@@ -85,7 +95,7 @@ for (const [name, viewport] of [
       await openStep(page, 'room');
       await expect(page.getByRole('radiogroup', { name: 'Door 1 wall' })).toBeVisible();
       const width = page.getByLabel('Room width');
-      await width.fill('600');
+      await width.fill('700');
       await width.press('Enter');
       await expect(width).toHaveAttribute('aria-invalid', 'true');
       await expectNoSeriousViolations(page);
@@ -118,6 +128,7 @@ for (const [name, viewport] of [
     });
 
     test('planner with the Export dialog open has no serious violations', async ({ page }) => {
+      await startFromExample(page);
       await page.goto('/');
       await ready(page);
       await page.getByRole('button', { name: 'Export as image or PDF' }).click();
@@ -132,6 +143,7 @@ for (const [name, viewport] of [
     });
 
     test('planner with the Clear room confirmation has no serious violations', async ({ page }) => {
+      await startFromExample(page);
       await page.goto('/');
       await ready(page);
       await openStep(page, 'furniture');
@@ -144,6 +156,7 @@ for (const [name, viewport] of [
       page,
       isMobile,
     }) => {
+      await startFromExample(page);
       await page.goto('/');
       await ready(page);
       await openStep(page, 'furniture');
@@ -184,6 +197,7 @@ for (const [name, viewport] of [
     test('planner with the keyboard shortcuts panel open has no serious violations', async ({
       page,
     }) => {
+      await startFromExample(page);
       await page.goto('/');
       await ready(page);
       await page.keyboard.press('?');
@@ -228,6 +242,7 @@ for (const [name, viewport] of [
 test('furniture can be selected, moved, rotated, undone and removed with the keyboard only', async ({
   page,
 }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   const items = () => storedPieces(page);
@@ -320,6 +335,7 @@ test('furniture can be selected, moved, rotated, undone and removed with the key
 });
 
 test('modal traps focus, closes on Escape and returns focus to its trigger', async ({ page }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   const trigger = page.getByRole('button', { name: 'Share / Save' });
@@ -338,6 +354,7 @@ test('modal traps focus, closes on Escape and returns focus to its trigger', asy
 });
 
 test('door handles are keyboard operable in room setup', async ({ page }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await openStep(page, 'room');
@@ -373,6 +390,7 @@ test('door handles are keyboard operable in room setup', async ({ page }) => {
 });
 
 test('tooltips show on keyboard focus and close on Escape', async ({ page }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   // Keyboard focus (WebKit does not Tab to buttons by default, so focus it after a key press:
@@ -390,6 +408,7 @@ test('tooltips show on keyboard focus and close on Escape', async ({ page }) => 
 test('page structure: the plan name heading is not inside a button; labels name their fields', async ({
   page,
 }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   const heading = page.getByRole('heading', { level: 1 });
@@ -422,6 +441,7 @@ test('desktop color popover is a modal dialog that follows the sidebar in readin
   isMobile,
 }) => {
   test.skip(isMobile, 'phones get a bottom sheet');
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await openStep(page, 'furniture');
@@ -443,6 +463,7 @@ test('desktop color popover is a modal dialog that follows the sidebar in readin
 test('toasts live in a polite region that is always present (so they are announced)', async ({
   page,
 }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   const dock = page.getByTestId('pwa-toast-dock');
@@ -454,6 +475,7 @@ test("? opens the keyboard shortcuts, grouped, with this keyboard's keys; Escape
   page,
   isMobile,
 }) => {
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await openStep(page, 'furniture');

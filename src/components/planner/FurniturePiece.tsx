@@ -6,10 +6,16 @@ import {
   type ReactNode,
 } from 'react';
 import { AlertTriangle, DoorOpen, Lock, RotateCw } from 'lucide-react';
-import { blendOnWhite, getBorderColor, migrateColor, readableTextOn } from '../../core/colors';
+import {
+  RUG_TINT,
+  blendOnWhite,
+  getBorderColor,
+  migrateColor,
+  readableTextOn,
+} from '../../core/colors';
 import { PIXELS_PER_UNIT } from '../../lib/constants';
 import { warningText, type ItemWarning } from '../../core/geometry';
-import { isL, labelArea, lOutline } from '../../core/geometry/shapes';
+import { isL, isRug, labelArea, lOutline } from '../../core/geometry/shapes';
 import { feetToDisplay } from '../../core/units';
 import { boxOf, doorBlockText } from '../../lib/plans';
 import type { Item, UnitSystem } from '../../types';
@@ -51,6 +57,13 @@ const SHADOW = '0 1px 3px rgba(0, 0, 0, 0.08)';
 const shapeWords = (item: Item) =>
   item.shape === 'l' ? 'L-shaped, ' : item.shape === 'ellipse' ? 'round, ' : '';
 
+/** "rug, " in a rug's accessible name, unless its name says so already ("Hall runner, rug, …"). */
+const rugWords = (item: Item) =>
+  isRug(item) && !/\b(rug|mat)s?\b/i.test(item.label) ? 'rug, ' : '';
+
+/** A rug's dashed border band: this far (px on the floor) inside its edge. */
+const RUG_BAND_PX = 4;
+
 /**
  * An L drawn in its box: the outline filled, its border drawn inside it (as a CSS border is), and
  * a focus ring outside it shown on keyboard focus (global.css). Only the painted shape takes the
@@ -63,6 +76,7 @@ function LShape({
   fill,
   border,
   active,
+  band,
 }: {
   item: Item & { cut: NonNullable<Item['cut']> };
   width: number;
@@ -70,14 +84,30 @@ function LShape({
   fill: string;
   border: { color: string; width: number; dashed: boolean };
   active: boolean;
+  /** A rug: its dashed border band's colour (and no shadow at rest: it lies flat). */
+  band?: string;
 }) {
   const clip = `piece-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const s = width / item.width;
-  const d =
-    lOutline(item.width, item.depth, item.cut)
-      .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x * s} ${p.y * s}`)
+  const path = (w: number, d: number, at: number) =>
+    lOutline(w, d, item.cut)
+      .map((p, i) => `${i === 0 ? 'M' : 'L'}${at + p.x * s} ${at + p.y * s}`)
       .join('') + 'Z';
+  const d = path(item.width, item.depth, 0);
+  // The band: the L with each side and the cut moved in, while it still has arms.
+  const inset = RUG_BAND_PX / s;
+  const bandD =
+    band &&
+    item.cut.width < item.width - 2 * inset - 0.05 &&
+    item.cut.depth < item.depth - 2 * inset - 0.05
+      ? path(item.width - 2 * inset, item.depth - 2 * inset, RUG_BAND_PX)
+      : null;
   const bw = border.width;
+  const shadow = active
+    ? '0 8px 10px rgba(0, 0, 0, 0.15)'
+    : band
+      ? null
+      : '0 1px 2px rgba(0, 0, 0, 0.1)';
   return (
     <svg
       className="absolute inset-0 overflow-visible"
@@ -86,7 +116,7 @@ function LShape({
       viewBox={`0 0 ${width} ${height}`}
       style={{
         pointerEvents: 'none',
-        filter: `drop-shadow(${active ? '0 8px 10px rgba(0, 0, 0, 0.15)' : '0 1px 2px rgba(0, 0, 0, 0.1)'})`,
+        filter: shadow ? `drop-shadow(${shadow})` : undefined,
       }}
       aria-hidden="true"
     >
@@ -110,6 +140,7 @@ function LShape({
         data-testid="piece-shape"
         data-ph="piece-shape"
       />
+      {bandD && <path d={bandD} fill="none" stroke={band} strokeWidth={1} strokeDasharray="4 3" />}
     </svg>
   );
 }
@@ -132,10 +163,14 @@ export const FurniturePiece = memo(function FurniturePiece({
   const isItemLocked = !!item.locked;
   const isLocked = isItemLocked;
   const color = migrateColor(item.color);
+  // A rug lies flat under the furniture: a light tint of its colour, a thin border and a dashed
+  // border band, as the export draws it (core/render/scene/items.ts).
+  const rug = isRug(item);
   // Room setup fades the fill (not the label, which keeps full contrast on the faded color); the
   // piece being moved or edited shows in full.
   const faded = dimmed && !isActive;
-  const fill = faded ? blendOnWhite(color, DIMMED_ALPHA) : color;
+  const tint = (rug ? RUG_TINT : 1) * (faded ? DIMMED_ALPHA : 1);
+  const fill = tint < 1 ? blendOnWhite(color, tint) : color;
   const hasWarning = !!warning && (warning.outOfBounds || warning.collision);
   // Softer (amber) than the red overlap warning: in a door's way.
   const doorBlock =
@@ -143,10 +178,11 @@ export const FurniturePiece = memo(function FurniturePiece({
       ? doorBlockText({ door: !!warning.blocksDoor, doorway: !!warning.blocksDoorway })
       : '';
 
-  let borderColor = faded
+  const baseBorder = faded
     ? blendOnWhite(getBorderColor(color), DIMMED_ALPHA)
     : getBorderColor(color);
-  let borderWidth = '2px';
+  let borderColor = baseBorder;
+  let borderWidth = rug ? '1px' : '2px';
   let borderStyle = 'solid';
   if (hasWarning) {
     borderColor = '#ef4444'; // red-500
@@ -161,8 +197,10 @@ export const FurniturePiece = memo(function FurniturePiece({
   }
 
   // Positioned like the piece; the warning badges sit outside the button (they are not part of its
-  // name: the button's description says it), as buttons of their own that explain them.
-  const z = dimmed ? DIMMED_Z[isActive ? 'active' : 'idle'] : isActive ? 50 : 10;
+  // name: the button's description says it), as buttons of their own that explain them. A rug has
+  // no z-index: it stays under every piece of furniture (selected or not), and RoomCanvas puts it
+  // before the doors, whose swings draw over it.
+  const z = rug ? undefined : dimmed ? DIMMED_Z[isActive ? 'active' : 'idle'] : isActive ? 50 : 10;
   // Warning badges keep their size on screen at any zoom (a 24px target): centred on their spot,
   // counter-scaled (`zoom` reaches every flagged piece, see RoomCanvas).
   const badgeAt = (fx: number, fy: number) => ({
@@ -187,14 +225,16 @@ export const FurniturePiece = memo(function FurniturePiece({
         borderWidth,
         borderStyle,
         borderRadius: round ? '50%' : undefined,
-        boxShadow: isActive && !isLocked ? SHADOW_ACTIVE : SHADOW,
+        boxShadow: isActive && !isLocked ? SHADOW_ACTIVE : rug ? 'none' : SHADOW,
+        // A selected rug stays under the furniture on it: a ring shows its edges where they show.
+        ...(rug && isActive && { outline: '2px solid #059669', outlineOffset: 1 }),
       };
   return (
     <>
       <div
         onPointerDown={(e) => onPointerDown(e, item)}
         onClick={() => onSelect(item)}
-        className={`absolute flex items-center justify-center text-xs font-bold select-none transition-shadow ${round || lShape ? '' : 'rounded-md'} ${
+        className={`absolute flex items-center justify-center text-xs font-bold select-none transition-shadow ${round || lShape || rug ? '' : 'rounded-md'} ${
           isItemLocked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
         }`}
         style={{
@@ -221,7 +261,8 @@ export const FurniturePiece = memo(function FurniturePiece({
         data-item-id={item.id}
         data-ph="piece"
         data-shape={item.shape}
-        aria-label={`${item.label}, ${shapeWords(item)}${feetToDisplay(box.width, unitSystem)} by ${feetToDisplay(box.height, unitSystem)}, at ${feetToDisplay(box.x, unitSystem)}, ${feetToDisplay(box.y, unitSystem)}, rotated ${Math.round(box.rotation)}°`}
+        data-rug={rug || undefined}
+        aria-label={`${item.label}, ${rugWords(item)}${shapeWords(item)}${feetToDisplay(box.width, unitSystem)} by ${feetToDisplay(box.height, unitSystem)}, at ${feetToDisplay(box.x, unitSystem)}, ${feetToDisplay(box.y, unitSystem)}, rotated ${Math.round(box.rotation)}°`}
         aria-describedby={descId}
       >
         <span id={descId} className="sr-only">
@@ -229,6 +270,7 @@ export const FurniturePiece = memo(function FurniturePiece({
             isItemLocked
               ? 'Locked; unlock it in the furniture list to move it.'
               : 'Arrow keys move, R rotates, Alt or Option with R turns by 1 degree, Delete removes.',
+            rug ? 'A rug: furniture stands on it.' : '',
             warning?.outOfBounds ? 'Outside the room.' : '',
             warning?.collision ? 'Overlapping other furniture.' : '',
             warning?.blocksDoor
@@ -252,6 +294,19 @@ export const FurniturePiece = memo(function FurniturePiece({
               dashed: borderStyle === 'dashed',
             }}
             active={isActive && !isLocked}
+            band={rug ? baseBorder : undefined}
+          />
+        )}
+        {rug && !lShape && (
+          // The border band, inside the edge (an ellipse's follows its curve).
+          <span
+            className="absolute pointer-events-none"
+            style={{
+              inset: RUG_BAND_PX - parseFloat(borderWidth),
+              border: `1px dashed ${baseBorder}`,
+              borderRadius: round ? '50%' : undefined,
+            }}
+            aria-hidden="true"
           />
         )}
         {lShape || round ? (

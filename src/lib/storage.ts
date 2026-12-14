@@ -3,9 +3,13 @@
  *
  * The app reads and writes these keys:
  *
- *   room-planner-plans     JSON [{ id, createdAt, updatedAt, ui: { designMode }, plan }]
+ *   room-planner-plans     JSON [{ id, createdAt, updatedAt, ui: { designMode, unitsChosen }, plan }]
  *   room-planner-working   JSON Plan: the plan being edited (in feet, with its name and units)
- *   room-planner-ui        JSON { currentPlanId, designMode, legacy: { migratedAt, fingerprint } }
+ *   room-planner-ui        JSON { currentPlanId, designMode, unitsChosen, legacy: { migratedAt,
+ *                          fingerprint } }
+ *
+ * `unitsChosen` (per plan, and for the working plan) is false while a plan's units were never
+ * chosen: a size typed with another unit then switches the plan to it. Missing means chosen.
  *   room-planner-schema    "2"
  *   room-planner-backup    JSON { at, raw: { plans, working } }: the raw strings, before the first
  *                          write that replaces a plan stored in an older format (one generation)
@@ -43,7 +47,15 @@ import type { AnalyticsProps } from './analytics';
 import { DESIGN_MODES, isDesignMode, isUnitSystem } from './constants';
 import { errorProps, readFailureProps, textSample } from './diagnostics';
 import { APP_PLAN_VERSION } from './planVersion';
-import { DEFAULT_PLAN_NAME, editablePlan, samePlan, starterPlan, withDoc } from './plans';
+import {
+  DEFAULT_PLAN_NAME,
+  blankPlan,
+  editablePlan,
+  samePlan,
+  starterPlan,
+  withDoc,
+} from './plans';
+import { FIRST_PROJECT_NAME } from './projects';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -354,21 +366,22 @@ function readLegacy(s: StorageLike) {
   const mode = get(LEGACY_KEYS.mode);
   const projectsRaw = get(LEGACY_KEYS.projects);
   const hasLayout = hasV3Layout || useV2;
+  const firstVisit = !hasLayout && mode === null && parse(projectsRaw) === undefined;
   return {
     doc,
     unitSystem,
-    // A stored mode wins; without one, someone with a layout keeps room setup, and a first-time
-    // visitor starts in Furniture mode (the sample pieces are what they reach for first).
+    // A stored mode wins; without one, someone with a layout keeps room setup, and so does a
+    // first-time visitor (their own empty room, its size first).
     designMode: isDesignMode(mode)
       ? mode
-      : hasLayout
+      : hasLayout || firstVisit
         ? DESIGN_MODES.ROOM_SETUP
         : DESIGN_MODES.FURNITURE,
     currentProjectId: get(LEGACY_KEYS.currentProject) || null,
     projectsRaw,
     schema,
     usedV2: useV2,
-    firstVisit: !hasLayout && mode === null && parse(projectsRaw) === undefined,
+    firstVisit,
   };
 }
 
@@ -386,6 +399,11 @@ export interface PersistedState {
   /** Nothing was stored yet: a first visit on this device. */
   firstVisit: boolean;
   /**
+   * The working plan's units were chosen: in the units setting, by opening a plan with units (a
+   * link, a file), or taken from a size typed with its unit. False for a first visit's plan.
+   */
+  unitsChosen: boolean;
+  /**
    * The working plan in storage cannot be opened by this build (made by a newer Room Planner, or
    * using what its editor cannot show): it is left alone and never written over this session.
    */
@@ -397,6 +415,8 @@ export interface PersistedState {
 export interface UiState {
   currentPlanId: string | null;
   designMode: DesignMode;
+  /** Whether the working plan's units were chosen (`PersistedState.unitsChosen`). */
+  unitsChosen?: boolean;
 }
 
 export interface SavedPlans {
@@ -581,7 +601,12 @@ export function createPlanStore(storage: StorageLike): PlanStore {
   const saveUi = (ui: UiState): boolean =>
     set(
       KEYS.ui,
-      JSON.stringify({ ...readUi(), currentPlanId: ui.currentPlanId, designMode: ui.designMode }),
+      JSON.stringify({
+        ...readUi(),
+        currentPlanId: ui.currentPlanId,
+        designMode: ui.designMode,
+        ...(ui.unitsChosen === undefined ? {} : { unitsChosen: ui.unitsChosen }),
+      }),
     );
 
   /** The first boot: the v3 keys into the new ones. */
@@ -604,8 +629,15 @@ export function createPlanStore(storage: StorageLike): PlanStore {
     if (!opened.ok && !legacy.firstVisit) {
       problem(() => storedProblem('legacy_working', JSON.stringify(legacy.doc)));
     }
-    const name = current?.plan.name ?? DEFAULT_PLAN_NAME;
-    const plan = withDoc(opened.ok ? opened.plan : starterPlan(), name, legacy.unitSystem);
+    // A first visit starts on an empty room of the visitor's own (the sample is one tap away,
+    // "Try the example"); it is saved as a plan when the planner first autosaves.
+    const plan = legacy.firstVisit
+      ? withDoc(blankPlan(), FIRST_PROJECT_NAME, legacy.unitSystem)
+      : withDoc(
+          opened.ok ? opened.plan : starterPlan(),
+          current?.plan.name ?? DEFAULT_PLAN_NAME,
+          legacy.unitSystem,
+        );
 
     set(KEYS.plans, `[${projects.map((p) => JSON.stringify(p)).join(',')}]`);
     set(KEYS.working, JSON.stringify(plan));
@@ -617,6 +649,8 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       JSON.stringify({
         currentPlanId: current?.id ?? null,
         designMode: legacy.designMode,
+        // A first visit's plan has the default units, which nobody chose.
+        ...(legacy.firstVisit ? { unitsChosen: false } : {}),
         legacy: { migratedAt: iso, fingerprint: fingerprint(legacy.projectsRaw) },
       }),
     );
@@ -628,6 +662,7 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       projects,
       locked: [],
       firstVisit: legacy.firstVisit,
+      unitsChosen: !legacy.firstVisit,
       workingLocked: null,
       recovered: 0,
     };
@@ -737,6 +772,8 @@ export function createPlanStore(storage: StorageLike): PlanStore {
       projects,
       locked,
       firstVisit: false,
+      unitsChosen:
+        typeof ui.unitsChosen === 'boolean' ? ui.unitsChosen : current?.ui?.unitsChosen !== false,
       workingLocked: lockedWorking,
       recovered: 0,
     };
