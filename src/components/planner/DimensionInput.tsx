@@ -580,7 +580,7 @@ export function DimensionInput({
         )}
       </div>
       {/* Says the echo ("84 in = 7'"): a polite live region, mounted before it has anything to say. */}
-      <span className="sr-only" role="status">
+      <span className="sr-only" role="status" translate="no">
         {echoed ? `${echoed.typed} = ${show(echoed.feet)}` : ''}
       </span>
       {messages && (messageSlot ? createPortal(messages, messageSlot) : messages)}
