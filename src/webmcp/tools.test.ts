@@ -164,6 +164,25 @@ describe('furniture', () => {
     expect(stored.depth).toBeCloseTo(6.6667, 4);
   });
 
+  test('add_item and update_item make and unmake a rug, which overlaps nothing', async () => {
+    const h = fakeHost();
+    const d = data(
+      await h.call('add_item', { label: 'Rug', width: 8, depth: 5, rug: true, place: true }),
+    );
+    const item = d.item as Plan['items'][number];
+    expect(item).toMatchObject({ rug: true });
+    // In the middle of the sample room, under the bed: no issue names it.
+    expect(item.placement).toMatchObject({ x: 6, y: 6 });
+    expect((d.issues as { ids: string[] }[]).filter((i) => i.ids.includes(item.id))).toEqual([]);
+    const u = data(await h.call('update_item', { id: item.id, rug: false }));
+    expect(u.item).not.toHaveProperty('rug');
+    expect(
+      (u.issues as { ids: string[]; code: string }[])
+        .filter((i) => i.ids.includes(item.id))
+        .map((i) => i.code),
+    ).toContain('item_overlap');
+  });
+
   test('an L without a cut gets the default one', async () => {
     const h = fakeHost(blankPlan());
     const d = data(

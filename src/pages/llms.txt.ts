@@ -33,10 +33,10 @@ Key facts:
 - Platform: any modern web browser on desktop, tablet or phone. Installable as a progressive web app; works offline after the first visit.
 - Privacy: plans are saved in the browser's local storage, not on a server. A plan reaches the MCP server only when an AI assistant is asked to use it. Usage analytics can be turned off on the help page; details: ${url('privacy/')}.
 - Share links: a link carries the whole layout in the URL fragment (\`#s=\` followed by base64url-encoded, deflate-compressed JSON), which a browser does not send to the server when the link is opened. Opening a link adds a copy of the layout as a new plan in the recipient's browser; the link is a snapshot.
-- Scope: one floor per plan, with any number of connected rooms (each a rectangle, an L-shape or any outline with straight walls), drawn in 2D from above. Rooms share walls with zero thickness, so a plan is a little narrower than the real building. Furniture pieces are rectangles, L-shapes or ellipses with a name, size, color and rotation.
+- Scope: one floor per plan, with any number of connected rooms (each a rectangle, an L-shape or any outline with straight walls), drawn in 2D from above. Rooms share walls with zero thickness, so a plan is a little narrower than the real building. Furniture pieces are rectangles, L-shapes or ellipses with a name, size, color and rotation. A piece can be a rug or mat: it lies under the furniture, pieces stand on it and doors open over it, so it raises no overlap or blocked-door warning (only one for being outside the room).
 - Doors between rooms: a door on a wall two rooms share connects them and can swing into either room; furniture in its way is flagged in both rooms.
 - Set aside: a piece can be taken out of the plan without deleting it. It keeps its name, size, color and shape, never raises warnings, and is listed under the drawing in exports. It can be dragged back onto the plan, or placed by tapping where it goes.
-- Plan data: in the plan's JSON, \`rooms\` may hold several rooms in one floor coordinate space, a door on a shared wall connects two rooms, and an item without \`placement\` is set aside.
+- Plan data: in the plan's JSON, \`rooms\` may hold several rooms in one floor coordinate space, a door on a shared wall connects two rooms, an item without \`placement\` is set aside, and an item with \`"rug": true\` is a rug (in a readable \`#p=\` link, the item option \`rug\`).
 
 Features:
 

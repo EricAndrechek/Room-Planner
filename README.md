@@ -33,6 +33,7 @@ A powerful, intuitive tool for planning room layouts with furniture, doors, and 
 - **Visibility Toggle** - Hide/show items to compare layouts
 - **Item Locking** - Lock furniture to prevent accidental moves
 - **Set Aside** - Take a piece out of the plan without deleting it, then drag it back or tap where it should go
+- **Rugs** - Add a rug in a common size (or your own); it lies under the furniture, so a bed on it or a door swinging over it is not flagged
 
 ### 💾 Save & Share
 

@@ -18,9 +18,11 @@
  *   i. `end-<offset>` measures from the other end (the right or bottom one; corner i+1), and
  *   `right-`, `bottom-` (or `left-`, `top-`) name the end. Types: in (default), out, double, double-out, sliding, pocket, bifold, opening. `right`
  *   hinges the door on the right, seen from inside the room facing the wall.
- * - `item:<label>:<W>x<D>[@x,y[,rotation]][:round][:L-<corner>-<w>x<d>][:color-<rrggbb>]`: a piece,
- *   its centre at x,y (rotation in clockwise degrees). Without `@` it is set aside. `round` makes it
- *   an ellipse; `L-tr-6x4` cuts a 6 x 4 rectangle out of its top-right corner (tl, tr, br, bl).
+ * - `item:<label>:<W>x<D>[@x,y[,rotation]][:round][:L-<corner>-<w>x<d>][:rug][:color-<rrggbb>]`: a
+ *   piece, its centre at x,y (rotation in clockwise degrees). Without `@` it is set aside. `round`
+ *   makes it an ellipse; `L-tr-6x4` cuts a 6 x 4 rectangle out of its top-right corner (tl, tr, br,
+ *   bl); `rug` (or `mat`) makes it a rug, which furniture stands on. `rug:<label>:...` is read as an
+ *   item with `rug`.
  *
  * The reader builds a v4 document and leaves ids, outline direction and anything it could not
  * read to `loadPlan(..., 'lenient')`, like every other link. It never throws.
@@ -266,7 +268,7 @@ export function parseReadable(input: string): ReadablePayload {
         }
       }
       room.openings.push(opening);
-    } else if (keyword === 'item' || keyword === 'piece') {
+    } else if (keyword === 'item' || keyword === 'piece' || keyword === 'rug') {
       const raw = statement.split(':');
       const label = raw[1] !== undefined ? nameOf(raw[1]) : '';
       const rest = raw.slice(2).map((f) => decode(f).trim());
@@ -281,6 +283,7 @@ export function parseReadable(input: string): ReadablePayload {
         width: dims[0],
         depth: dims[1],
         color: COLOR_PRESETS[items.length % COLOR_PRESETS.length]!.hex,
+        ...(keyword === 'rug' && { rug: true }),
       };
       let pos = first.pos;
       for (const extra of rest.slice(1)) {
@@ -294,6 +297,8 @@ export function parseReadable(input: string): ReadablePayload {
           item.shape = 'ellipse';
         } else if (e === 'rect' || e === 'rectangle') {
           item.shape = 'rect';
+        } else if (e === 'rug' || e === 'mat') {
+          item.rug = true;
         } else if (cut && size(cut[2])) {
           const [w, d] = size(cut[2])!;
           item.shape = 'l';
@@ -368,7 +373,8 @@ const DOOR_WORDS: Partial<Record<Opening['type'], string>> = {
 
 /**
  * A plan (in feet) as readable text, in `unit` (default: the plan's display unit, feet for
- * feet and inches). Notes, ids, and locked and hidden flags are not part of the syntax.
+ * feet and inches). Notes, ids, and locked and hidden flags are not part of the syntax; a rug is
+ * (`:rug`, only on rugs, so a plan without one reads as it always did).
  */
 export function toReadable(plan: Plan, unit?: Unit): string {
   const u: Unit =
@@ -423,6 +429,7 @@ export function toReadable(plan: Plan, unit?: Unit): string {
     if (item.shape === 'l' && item.cut) {
       parts.push(`L-${item.cut.corner}-${n(item.cut.width)}x${n(item.cut.depth)}`);
     }
+    if (item.rug) parts.push('rug');
     parts.push(`color-${item.color.replace('#', '').toLowerCase()}`);
     out.push(parts.join(':'));
   }

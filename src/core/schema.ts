@@ -119,6 +119,10 @@ export const Item = z.looseObject({
   ),
   locked: d(z.optional(z.boolean()), 'Not movable in the planner.'),
   hidden: d(z.optional(z.boolean()), 'Not drawn or checked.'),
+  rug: d(
+    z.optional(z.boolean()),
+    'A rug or mat: drawn under the furniture, which stands on it; no overlap or door checks.',
+  ),
   notes: d(z.optional(z.string().check(z.maxLength(500))), "The user's notes."),
 });
 

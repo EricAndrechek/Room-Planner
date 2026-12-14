@@ -114,13 +114,17 @@ export function useFurnitureEditing({
   /** The piece added last, for the sidebar to scroll to and highlight. */
   const [lastAdded, setLastAdded] = useState<CardRef | null>(null);
 
-  /** A new piece goes to the free spot nearest the middle of the room, and is selected. */
-  const addItem = (preset: PiecePreset = 'new') => {
-    const { item: newItem } = addPiece(plan, randomPresetColor(), preset, roomId);
+  /**
+   * A new piece (`size`, feet, for a rug picked by size) goes to the free spot nearest the middle
+   * of the room, and is selected. Returns it.
+   */
+  const addItem = (preset: PiecePreset = 'new', size?: { width: number; depth: number }) => {
+    const { item: newItem } = addPiece(plan, randomPresetColor(), preset, roomId, size);
     applyPlan((p) => addItemOp(p, newItem));
     setSelection({ id: newItem.id, type: 'item' });
     setLastAdded({ type: 'item', id: newItem.id, seq: nextCardSeq() });
     track('furniture_added', { count: plan.items.length + 1, preset });
+    return newItem;
   };
 
   const deleteItem = useCallback(

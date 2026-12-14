@@ -81,6 +81,7 @@ const itemFields = {
   cut: I.cut,
   locked: I.locked,
   hidden: I.hidden,
+  rug: I.rug,
   notes: I.notes,
 } as const;
 
@@ -104,6 +105,7 @@ export const AddItemArgs = z.strictObject({
   cut: optional(itemFields.cut),
   locked: optional(itemFields.locked),
   hidden: optional(itemFields.hidden),
+  rug: optional(itemFields.rug),
   notes: optional(itemFields.notes),
   placement: z.optional(Placement),
   place: z.optional(
@@ -125,6 +127,7 @@ export const UpdateItemArgs = z.strictObject({
   cut: optional(itemFields.cut),
   locked: optional(itemFields.locked),
   hidden: optional(itemFields.hidden),
+  rug: optional(itemFields.rug),
   notes: optional(itemFields.notes),
   placement: z.optional(PlacementPatch),
 });

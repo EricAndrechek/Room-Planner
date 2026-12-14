@@ -2,7 +2,9 @@
  * Every problem with a plan's layout, as issues an agent or the canvas can act on (docs/design/
  * plan-format.md, section 7): pieces that overlap or are outside the rooms, pieces in a door's
  * swing or doorway, openings that overlap or leave their wall, rooms that overlap, and tight
- * clearances. Pieces in the inventory and hidden pieces never take part.
+ * clearances. Pieces in the inventory and hidden pieces never take part. A rug (`rug: true`) lies
+ * under the furniture: it is checked for being outside the rooms only, never for overlaps (with
+ * furniture or with another rug), doors, doorways or tight gaps.
  */
 import {
   GEOMETRY_EPSILON,
@@ -13,7 +15,7 @@ import {
 } from './geometry';
 import { DOORWAY_DEPTH, openingDoorGeometry, sweptArea, type DoorGeometry } from './geometry/doors';
 import { neighbourOf, outlinesOverlap, roomName, sharedLength } from './floor';
-import { itemParts, partsBounds } from './geometry/shapes';
+import { isRug, itemParts, partsBounds } from './geometry/shapes';
 import { frameAt, isRectangle, openingInFrame, roomBounds, wallFrame } from './geometry/walls';
 import type { Item, Opening, Plan, Room } from './schema';
 import type { UnitSystem } from './types';
@@ -186,6 +188,14 @@ export const activePieces = (plan: Pick<Plan, 'items'>) =>
     .map((item) => ({ item, parts: itemParts(item) }));
 
 /**
+ * The active pieces on one layer: the rugs (`rug` true) or the furniture. A piece placed or moved
+ * for the user (a free spot, "Move inside", a copy) keeps clear of its own layer only: furniture
+ * stands on rugs, and a new rug goes beside the other rugs rather than on them.
+ */
+export const piecesOnLayer = (plan: Pick<Plan, 'items'>, rug: boolean) =>
+  activePieces(plan).filter((p) => isRug(p.item) === rug);
+
+/**
  * Every door with its shape, in plan order (rooms, then the room's openings), and the areas it
  * needs kept clear: `clearance` (what the door sweeps or runs in) and `doorways` (the passage in
  * front of it). A door between two rooms (on a wall they share) has both on both sides: its
@@ -300,8 +310,10 @@ export function checkLayout(plan: Plan, options: CheckOptions = {}): Issue[] {
         ids: [item.id],
       });
     }
-    for (let j = i + 1; want('item_overlap') && j < pieces.length; j++) {
+    // A rug overlaps nothing: furniture stands on it, and rugs may be layered.
+    for (let j = i + 1; want('item_overlap') && !isRug(item) && j < pieces.length; j++) {
       const other = pieces[j]!;
+      if (isRug(other.item)) continue;
       const depth = partsOverlap(parts, other.parts);
       if (depth > 0) {
         issues.push({
@@ -314,8 +326,10 @@ export function checkLayout(plan: Plan, options: CheckOptions = {}): Issue[] {
     }
   });
 
-  // Doors: a piece in a door's swing, fold or track (inside the room), or else in its doorway.
+  // Doors: a piece in a door's swing, fold or track (inside the room), or else in its doorway. A
+  // door opens over a rug.
   for (const { item, parts } of pieces) {
+    if (isRug(item)) continue;
     const shapes = parts.map((p) => shrinkPolygon(p, GEOMETRY_EPSILON));
     const hits = (zone: Point[]) => shapes.some((sh) => polygonsOverlap(sh, zone));
     for (const { room, door, other, clearance, doorways } of doors) {
@@ -403,9 +417,10 @@ export function checkLayout(plan: Plan, options: CheckOptions = {}): Issue[] {
   }
 
   // Tight clearances: straight gaps between pieces, and to the walls of a rectangular room, from
-  // TUCKED to minClearance.
-  const bounds = pieces.map((p) => partsBounds(p.parts));
-  (want('tight_clearance') ? pieces : []).forEach(({ item, parts }, i) => {
+  // TUCKED to minClearance. Rugs are walked on, so they leave no gap.
+  const solid = pieces.filter((p) => !isRug(p.item));
+  const bounds = solid.map((p) => partsBounds(p.parts));
+  (want('tight_clearance') ? solid : []).forEach(({ item, parts }, i) => {
     const b = bounds[i]!;
     const room = roomOf(parts, plan);
     if (room && isRectangle(room)) {
@@ -427,7 +442,7 @@ export function checkLayout(plan: Plan, options: CheckOptions = {}): Issue[] {
         }
       }
     }
-    for (let j = i + 1; j < pieces.length; j++) {
+    for (let j = i + 1; j < solid.length; j++) {
       const o = bounds[j]!;
       const across = Math.min(b.bottom, o.bottom) - Math.max(b.top, o.top);
       const along = Math.min(b.right, o.right) - Math.max(b.left, o.left);
@@ -441,8 +456,8 @@ export function checkLayout(plan: Plan, options: CheckOptions = {}): Issue[] {
         issues.push({
           code: 'tight_clearance',
           severity: 'info',
-          message: `Only ${len(gap)} between ${nameOf(item)} and ${nameOf(pieces[j]!.item)}.`,
-          ids: [item.id, pieces[j]!.item.id],
+          message: `Only ${len(gap)} between ${nameOf(item)} and ${nameOf(solid[j]!.item)}.`,
+          ids: [item.id, solid[j]!.item.id],
         });
       }
     }

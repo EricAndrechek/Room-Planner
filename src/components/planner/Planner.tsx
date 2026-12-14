@@ -50,6 +50,7 @@ import { floorBounds, roomAt, roomName } from '../../core/floor';
 import type { Point } from '../../core/geometry';
 import { piecesOutside } from '../../core/placement';
 import { movePiecesInside, narrowedOpenings, resizeRoom, type PiecePreset } from '../../lib/edits';
+import { defaultRugSize, type RugSize } from '../../lib/rugs';
 import {
   doorsOf,
   floorArea,
@@ -1071,10 +1072,12 @@ export function Planner({ store, initial }: PlannerProps) {
       ? plan.items.find((i) => i.id === colorPickerItemId)
       : undefined;
 
-  // Adding something while the sheet covers the plan lowers it to half, so the new thing shows.
-  const addItem = (preset?: PiecePreset) => {
-    furniture.addItem(preset);
-    lowerSheet();
+  // Adding something while the sheet covers the plan lowers it to half, so the new thing shows. A
+  // rug of a custom size opens its card at the Width field instead, ready to type.
+  const addItem = (preset?: PiecePreset, size?: RugSize | 'custom') => {
+    const item = furniture.addItem(preset, size === 'custom' ? defaultRugSize(unitSystem) : size);
+    if (size === 'custom') openPieceSize(item.id, 'width');
+    else lowerSheet();
   };
   const addDoor = () => {
     openings.addDoor();

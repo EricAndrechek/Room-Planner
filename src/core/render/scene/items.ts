@@ -3,11 +3,22 @@
  * clockwise about it (as in core/geometry/shapes.ts), drawn as a rounded rectangle, an L or an
  * ellipse, with its name and size along the longer side of its label area (the box, an L's larger
  * part, or the rectangle inside an ellipse), kept upright.
+ *
+ * A rug is drawn calmer, so the furniture on it reads first: a light tint of its colour (`RUG_TINT`),
+ * a thin border and a dashed border band just inside it, square corners and no shadow. Solid paint
+ * only (no transparency), so it prints and goes into a PDF the same.
  */
-import { isL, itemBox, labelArea, lOutline } from '../../geometry/shapes';
+import { isL, isRug, itemBox, labelArea, lOutline } from '../../geometry/shapes';
 import type { Item } from '../../schema';
 import type { UnitSystem } from '../../types';
-import { DARK_TEXT, getBorderColor, migrateColor, readableTextOn } from '../../colors';
+import {
+  DARK_TEXT,
+  RUG_TINT,
+  blendOnWhite,
+  getBorderColor,
+  migrateColor,
+  readableTextOn,
+} from '../../colors';
 import { normalizeDegrees } from '../../geometry';
 import { feetToDisplay } from '../../units';
 import { fitText, measureText } from '../fontMetrics';
@@ -18,8 +29,12 @@ import {
   r2,
   type GroupNode,
   type PathCommand,
+  type Rotation,
   type SceneNode,
 } from './nodes';
+
+/** A rug's border band: this far inside its edge (scene units, ~px), at most. */
+const RUG_BAND = 3.5;
 
 /** Readable text color on a fill: dark on light colors, white on dark ones (by contrast ratio). */
 const textOn = (hex: string): string => (readableTextOn(hex) === DARK_TEXT ? TEXT : '#ffffff');
@@ -63,8 +78,45 @@ const shapePath = (
   ];
 };
 
+/**
+ * A rug's dashed border band: its outline `inset` inside the edge (a rectangle, an ellipse, or the
+ * L whose outer sides and cut each move in by `inset`), or null when the rug is too small for one.
+ */
+const rugBand = (
+  item: Item,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  s: number,
+  paint: { stroke: string; rotate: Rotation | undefined },
+): SceneNode | null => {
+  const inset = Math.min(RUG_BAND, w / 8, h / 8);
+  if (inset < 1) return null;
+  const band = { fill: 'none', strokeWidth: 0.9, dash: [3, 2], ...paint };
+  const [ix, iy, iw, ih] = [x + inset, y + inset, w - 2 * inset, h - 2 * inset];
+  if (item.shape === 'ellipse')
+    return { kind: 'path', d: shapePath(item, ix, iy, iw, ih, s), ...band };
+  if (isL(item)) {
+    const cut = item.cut;
+    if (cut.width >= iw / s || cut.depth >= ih / s) return null;
+    const corners = lOutline(iw / s, ih / s, cut);
+    return {
+      kind: 'path',
+      d: [
+        ...corners.map((p, i): PathCommand => [i === 0 ? 'M' : 'L', ix + p.x * s, iy + p.y * s]),
+        ['Z'],
+      ],
+      ...band,
+    };
+  }
+  return { kind: 'rect', x: ix, y: iy, w: iw, h: ih, ...band };
+};
+
 export const itemNode = (item: Item, unitSystem: UnitSystem, s: number): GroupNode => {
-  const fill = migrateColor(item.color);
+  const rug = isRug(item);
+  const base = migrateColor(item.color);
+  const fill = rug ? blendOnWhite(base, RUG_TINT) : base;
   const box = itemBox(item)!;
   const x = box.x * s;
   const y = box.y * s;
@@ -74,12 +126,14 @@ export const itemNode = (item: Item, unitSystem: UnitSystem, s: number): GroupNo
   const cy = y + h / 2;
   const rotation = box.rotation;
   const rotate = rotation ? { deg: rotation, cx, cy } : undefined;
-  const paint = { fill, stroke: getBorderColor(fill), strokeWidth: 1.5, rotate };
+  const paint = { fill, stroke: getBorderColor(base), strokeWidth: rug ? 1 : 1.5, rotate };
   const children: SceneNode[] = [
     item.shape === 'ellipse' || isL(item)
       ? { kind: 'path', d: shapePath(item, x, y, w, h, s), ...paint }
-      : { kind: 'rect', x, y, w, h, rx: Math.min(4, w / 4, h / 4), ...paint },
+      : { kind: 'rect', x, y, w, h, rx: rug ? 0 : Math.min(4, w / 4, h / 4), ...paint },
   ];
+  const band = rug ? rugBand(item, x, y, w, h, s, { stroke: getBorderColor(base), rotate }) : null;
+  if (band) children.push(band);
 
   // Label along the longer side of its area, kept upright. The area's centre turns with the
   // piece (for a rectangle it is the piece's centre).
@@ -143,5 +197,10 @@ export const itemNode = (item: Item, unitSystem: UnitSystem, s: number): GroupNo
         rotate: labelRotate,
       });
   }
-  return { kind: 'group', role: 'item', attrs: { label: item.label }, children };
+  return {
+    kind: 'group',
+    role: 'item',
+    attrs: { label: item.label, ...(rug && { rug: 'true' }) },
+    children,
+  };
 };

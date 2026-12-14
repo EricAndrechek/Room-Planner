@@ -6,9 +6,9 @@
  * which for a rectangle is the order the v3 app always used.
  */
 import { GEOMETRY_EPSILON, polygonsOverlap, shrinkPolygon, type Point } from './geometry';
-import { activePieces, partInRoom, partsOverlap, planDoors, roomOf } from './check';
+import { activePieces, partInRoom, partsOverlap, piecesOnLayer, planDoors, roomOf } from './check';
 import { doorGeometry, type DoorType, type SwingAngle } from './geometry/doors';
-import { itemParts, partsBounds } from './geometry/shapes';
+import { isRug, itemParts, partsBounds } from './geometry/shapes';
 import {
   drawingFrame,
   isRectangle,
@@ -73,7 +73,8 @@ export function wallSpots(
   },
 ): WallSpot[] {
   const eps = 1e-9;
-  const shapes = activePieces(plan).flatMap(({ parts }) =>
+  // A door opens over a rug: only the furniture counts.
+  const shapes = piecesOnLayer(plan, false).flatMap(({ parts }) =>
     parts.map((p) => shrinkPolygon(p, GEOMETRY_EPSILON)),
   );
   const spots: WallSpot[] = [];
@@ -194,11 +195,13 @@ export function findOpeningSpotOnWall(
  * centred on the middle of the room's bounding box are tried nearest-first; the first that is
  * inside the room, overlaps no piece (touching is fine) and stays out of every door's swing,
  * track and doorway wins (an L or an ellipse by its true shape). If nothing is free, the middle.
+ * A rug (`rug`) keeps clear of the other rugs only (`piecesOnLayer`), and furniture of the
+ * furniture: furniture stands on rugs, and a door opens over them.
  */
 export function furnitureSpotBox(
   plan: Pick<Plan, 'items' | 'rooms'>,
   room: Room,
-  size: { width: number; height: number } & Partial<Pick<Item, 'shape' | 'cut'>>,
+  size: { width: number; height: number } & Partial<Pick<Item, 'shape' | 'cut' | 'rug'>>,
   step = PLACEMENT_STEP,
 ): { x: number; y: number } {
   const b = roomBounds(room);
@@ -227,8 +230,11 @@ export function furnitureSpotBox(
   // Nearest the middle first; ties go to the upper, then the left spot (stable and predictable).
   candidates.sort((p, q) => p.d - q.d || p.y - q.y || p.x - q.x);
 
-  const pieces = activePieces(plan).map((p) => p.parts);
-  const doorZones: Point[][] = planDoors(plan).flatMap((d) => [...d.clearance, ...d.doorways]);
+  const rug = size.rug === true;
+  const pieces = piecesOnLayer(plan, rug).map((p) => p.parts);
+  const doorZones: Point[][] = rug
+    ? []
+    : planDoors(plan).flatMap((d) => [...d.clearance, ...d.doorways]);
   const rect = isRectangle(room);
   for (const c of candidates) {
     const { x, y } = at(c);
@@ -255,13 +261,13 @@ export function furnitureSpotBox(
 export function findFurnitureSpot(
   plan: Pick<Plan, 'items' | 'rooms'>,
   room: Room,
-  size: { width: number; depth: number } & Partial<Pick<Item, 'shape' | 'cut'>>,
+  size: { width: number; depth: number } & Partial<Pick<Item, 'shape' | 'cut' | 'rug'>>,
   step = PLACEMENT_STEP,
 ): NonNullable<Item['placement']> {
   const { x, y } = furnitureSpotBox(
     plan,
     room,
-    { width: size.width, height: size.depth, shape: size.shape, cut: size.cut },
+    { width: size.width, height: size.depth, shape: size.shape, cut: size.cut, rug: size.rug },
     step,
   );
   return { x: x + size.width / 2, y: y + size.depth / 2, rotation: 0 };
@@ -357,7 +363,8 @@ function nearestInside(
  * The nearest centre to where a placed piece is now (same size and turn) where it is inside `room`,
  * overlaps no other piece (touching is fine) and keeps out of every door's swing, track and
  * doorway: where "Move it out of the way" puts a piece flagged as blocking a door or overlapping.
- * Null when there is no such spot (or the piece is set aside).
+ * Null when there is no such spot (or the piece is set aside). Other pieces count on the piece's
+ * own layer only (`piecesOnLayer`), and a rug ignores the doors.
  */
 export function clearSpot(
   plan: Pick<Plan, 'items' | 'rooms'>,
@@ -368,10 +375,12 @@ export function clearSpot(
   if (!item.placement) return null;
   const base = itemParts(item);
   if (base.length === 0) return null;
-  const others = activePieces(plan)
+  const others = piecesOnLayer(plan, isRug(item))
     .filter((p) => p.item.id !== item.id)
     .map((p) => p.parts);
-  const zones: Point[][] = planDoors(plan).flatMap((d) => [...d.clearance, ...d.doorways]);
+  const zones: Point[][] = isRug(item)
+    ? []
+    : planDoors(plan).flatMap((d) => [...d.clearance, ...d.doorways]);
   const pb = partsBounds(base);
   const rb = roomBounds(room);
   // A coarser grid in a very big room, so the search stays at about 25,000 spots at most.

@@ -8,7 +8,9 @@ import { planSchema } from './tools';
 /**
  * The plan's JSON Schema (the MCP tools' input, /plan.schema.json, the OpenAPI document) may change
  * its descriptions but not what it accepts: the format is version 4. The fixture is the schema as
- * it was before the descriptions were rewritten (Room Planner MCP server 1.1.0).
+ * it was before the descriptions were rewritten (Room Planner MCP server 1.1.0). Since then it has
+ * gained optional fields with no default (`ADDED`), the one change docs/design/plan-format.md
+ * (section 4) allows within a version: the old schema, being loose, already accepted them.
  */
 type Json = Record<string, unknown>;
 const withoutDescriptions = (v: unknown): unknown =>
@@ -24,6 +26,18 @@ const withoutDescriptions = (v: unknown): unknown =>
 
 const now = planSchema();
 const { $schema: _, ...old } = before as Json;
+
+/** Optional fields added to a piece since the fixture: `rug` (2026-12). */
+const ADDED_ITEM_FIELDS = ['rug'];
+const itemSchema = (schema: unknown) =>
+  ((schema as Json).properties as { items: { items: Json & { properties: Json } } }).items.items;
+/** `schema` without the added fields. */
+const withoutAdded = (schema: unknown): unknown => {
+  const copy = structuredClone(schema);
+  const item = itemSchema(copy);
+  for (const key of ADDED_ITEM_FIELDS) delete item.properties[key];
+  return copy;
+};
 
 const rect = (id: string, x: number, y: number, w: number, d: number) => ({
   id,
@@ -78,9 +92,18 @@ const VALID: [string, Json][] = [
           placement: { x: 150, y: 120, rotation: 359.5 },
           locked: true,
           hidden: false,
+          rug: false,
           notes: 'Ours',
         },
         { id: 'table', label: 'Table', shape: 'ellipse', width: 110, depth: 110 },
+        {
+          id: 'rug',
+          label: 'Rug',
+          width: 240,
+          depth: 160,
+          rug: true,
+          placement: { x: 150, y: 150 },
+        },
       ],
       extra: 'unknown keys are kept (reported as unknown_field)',
     },
@@ -163,8 +186,25 @@ const BREAK: [string, (p: Json & { rooms: Json[]; items: Json[] }) => void][] = 
 ];
 
 describe('the plan JSON Schema', () => {
-  it('has the same structure as before, with only its descriptions changed', () => {
-    expect(withoutDescriptions(now)).toEqual(withoutDescriptions(old));
+  it('has the same structure as before, with only its descriptions changed and optional fields added', () => {
+    expect(withoutDescriptions(withoutAdded(now))).toEqual(withoutDescriptions(old));
+    const item = itemSchema(now);
+    for (const key of ADDED_ITEM_FIELDS) {
+      expect(item.properties[key], key).toMatchObject({ type: 'boolean' });
+      expect(item.properties[key], key).not.toHaveProperty('default');
+      expect(item.required).not.toContain(key);
+    }
+    // The fixture's pieces were loose: a reader of the old schema keeps a field it does not know.
+    expect(itemSchema(old).additionalProperties).toEqual({});
+  });
+
+  it('takes a rug as true or false only; the old schema let any value through', () => {
+    const ajv = new Ajv2020({ strict: false });
+    const [a, b] = [ajv.compile(old), ajv.compile(now)];
+    const plan = structuredClone(VALID[2]![1]) as Json & { items: Json[] };
+    plan.items[0]!.rug = 'yes';
+    expect(a(plan)).toBe(true);
+    expect(b(plan)).toBe(false);
   });
 
   it('accepts and rejects the same plans as before', () => {

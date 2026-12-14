@@ -35,6 +35,7 @@ interface StoredItem {
   placement?: { x: number; y: number; rotation: number };
   locked?: boolean;
   hidden?: boolean;
+  rug?: boolean;
 }
 export interface StoredPlan {
   version: number;
