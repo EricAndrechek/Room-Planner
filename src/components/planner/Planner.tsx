@@ -54,6 +54,7 @@ import {
   doorsOf,
   floorArea,
   inventoryPieces,
+  isEmptyPlan,
   itemWarnings,
   openingPlace,
   pieceFrame,
@@ -68,6 +69,7 @@ import {
   withDoc,
 } from '../../lib/plans';
 import { HELP_PATH } from '../../lib/paths';
+import { FIRST_PROJECT_NAME } from '../../lib/projects';
 import { sheetSummary } from '../../lib/sheet';
 import { feetToDisplay, nudgeStep } from '../../core/units';
 import { loadSnapPreference, saveSnapPreference, type PlanStore } from '../../lib/storage';
@@ -234,8 +236,14 @@ export function Planner({ store, initial }: PlannerProps) {
     initialSaved: initial.saveStatus === 'saved',
     initialSavedAt: initial.lastSavedAt,
     doc: { plan, designMode, unitSystem },
+    // A first visit's empty room is the visitor's own: saved as "My room" (Try the example opens
+    // the sample as a plan of its own).
+    initialNew:
+      initial.firstVisit && !initial.currentProjectId
+        ? { name: FIRST_PROJECT_NAME, source: 'first_visit' }
+        : undefined,
   });
-  const projectName = projects.currentProject?.plan.name ?? 'Untitled';
+  const projectName = projects.currentProject?.plan.name ?? projects.pendingName ?? 'Untitled';
   /** The plan as it is stored, shared and exported: with its name and display units. */
   const doc = useMemo(
     () => withDoc(plan, projectName, unitSystem),
@@ -641,17 +649,30 @@ export function Planner({ store, initial }: PlannerProps) {
     });
   };
 
-  // --- New plan (the current one is kept) -------------------------------------------------
-  const startNewPlan = (start: NewPlanStart) => {
-    const previous = projects.currentProject?.plan.name;
-    projectActions.newProject(start);
+  // --- New plan, or the example (the current one is kept) -----------------------------------
+  /** Where the plan that was open went, in a notice. */
+  const keptNotice = (done: string, previous: string | null) => {
     const kept = previous ? `"${previous}" is` : 'Your previous plan is';
     // The notice is in the polite toast region, so it is announced too.
     showNotice({
       key: 'new-plan',
-      message: `New plan started. ${kept} still in My Floor Plans.`,
+      message: `${done} ${kept} still in My Floor Plans.`,
       timeoutMs: 5000,
     });
+  };
+  const startNewPlan = (start: NewPlanStart) => {
+    const previous = projects.currentProject?.plan.name ?? projects.pendingName;
+    if (start === 'sample') {
+      if (projectActions.openExample('new_example')) keptNotice('Example opened.', previous);
+      return;
+    }
+    projectActions.newProject(start);
+    keptNotice('New plan started.', previous);
+  };
+  /** "Try the example" in Room Setup, offered while the plan is empty. */
+  const tryExample = () => {
+    const previous = projects.currentProject?.plan.name ?? projects.pendingName;
+    if (projectActions.openExample('example')) keptNotice('Example opened.', previous);
   };
 
   // --- Keyboard ----------------------------------------------------------------------
@@ -1237,6 +1258,7 @@ export function Planner({ store, initial }: PlannerProps) {
               windows={windows}
               unitSystem={unitSystem}
               onUnitSystemChange={changeUnitSystem}
+              onTryExample={isEmptyPlan(plan) ? tryExample : undefined}
               onRoomDimsChange={changeRoomDims}
               shape={roomShape.shape}
               onShapeChange={roomShape.changeShape}

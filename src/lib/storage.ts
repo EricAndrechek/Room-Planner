@@ -43,7 +43,8 @@ import type { AnalyticsProps } from './analytics';
 import { DESIGN_MODES, isDesignMode, isUnitSystem } from './constants';
 import { errorProps, readFailureProps, textSample } from './diagnostics';
 import { APP_PLAN_VERSION } from './planVersion';
-import { DEFAULT_PLAN_NAME, editablePlan, samePlan, starterPlan, withDoc } from './plans';
+import { DEFAULT_PLAN_NAME, blankPlan, editablePlan, samePlan, starterPlan, withDoc } from './plans';
+import { FIRST_PROJECT_NAME } from './projects';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -354,21 +355,22 @@ function readLegacy(s: StorageLike) {
   const mode = get(LEGACY_KEYS.mode);
   const projectsRaw = get(LEGACY_KEYS.projects);
   const hasLayout = hasV3Layout || useV2;
+  const firstVisit = !hasLayout && mode === null && parse(projectsRaw) === undefined;
   return {
     doc,
     unitSystem,
-    // A stored mode wins; without one, someone with a layout keeps room setup, and a first-time
-    // visitor starts in Furniture mode (the sample pieces are what they reach for first).
+    // A stored mode wins; without one, someone with a layout keeps room setup, and so does a
+    // first-time visitor (their own empty room, its size first).
     designMode: isDesignMode(mode)
       ? mode
-      : hasLayout
+      : hasLayout || firstVisit
         ? DESIGN_MODES.ROOM_SETUP
         : DESIGN_MODES.FURNITURE,
     currentProjectId: get(LEGACY_KEYS.currentProject) || null,
     projectsRaw,
     schema,
     usedV2: useV2,
-    firstVisit: !hasLayout && mode === null && parse(projectsRaw) === undefined,
+    firstVisit,
   };
 }
 
@@ -604,8 +606,15 @@ export function createPlanStore(storage: StorageLike): PlanStore {
     if (!opened.ok && !legacy.firstVisit) {
       problem(() => storedProblem('legacy_working', JSON.stringify(legacy.doc)));
     }
-    const name = current?.plan.name ?? DEFAULT_PLAN_NAME;
-    const plan = withDoc(opened.ok ? opened.plan : starterPlan(), name, legacy.unitSystem);
+    // A first visit starts on an empty room of the visitor's own (the sample is one tap away,
+    // "Try the example"); it is saved as a plan when the planner first autosaves.
+    const plan = legacy.firstVisit
+      ? withDoc(blankPlan(), FIRST_PROJECT_NAME, legacy.unitSystem)
+      : withDoc(
+          opened.ok ? opened.plan : starterPlan(),
+          current?.plan.name ?? DEFAULT_PLAN_NAME,
+          legacy.unitSystem,
+        );
 
     set(KEYS.plans, `[${projects.map((p) => JSON.stringify(p)).join(',')}]`);
     set(KEYS.working, JSON.stringify(plan));

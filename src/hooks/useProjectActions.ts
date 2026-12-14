@@ -1,14 +1,14 @@
 import { track } from '../lib/analytics';
 import { downloadFile } from '../lib/browser';
 import { DESIGN_MODES, isUnitSystem } from '../lib/constants';
-import { blankPlan, starterPlan } from '../lib/plans';
-import { buildExportFile, exportFileName } from '../lib/projects';
+import { blankPlan, samePlan, starterPlan } from '../lib/plans';
+import { EXAMPLE_PROJECT_NAME, buildExportFile, exportFileName } from '../lib/projects';
 import type { DesignMode, Plan, Project, Selection, UnitSystem } from '../types';
 import type { History } from './useHistory';
 import type { useProjects } from './useProjects';
 
-/** What a new plan starts from: the sample bedroom, or an empty room. */
-export type NewPlanStart = 'sample' | 'blank';
+/** What a new plan starts from: an empty room, or the sample bedroom ("Try the example"). */
+export type NewPlanStart = 'blank' | 'sample';
 
 /** A plan read from the JSON box: `named` when the document carried a name of its own. */
 export interface ImportedPlan {
@@ -58,14 +58,45 @@ export function useProjectActions({
   };
 
   /**
-   * Start a new plan from the sample room or an empty one. The current plan is kept: its last
-   * edits are saved first (autosave may not have run yet), and it stays in My Floor Plans.
+   * "Try the example": the sample bedroom as a plan of its own, "Example bedroom", in the Items
+   * step (its pieces are what it is for). An untouched one already saved is opened instead of
+   * adding another. The current plan is kept: its last edits are saved first (autosave may not
+   * have run yet), and it stays in My Floor Plans. Returns false when the example was already the
+   * plan being edited.
    */
-  const newProject = (start: NewPlanStart = 'sample') => {
+  const openExample = (source: 'example' | 'new_example'): boolean => {
     if (projects.saveStatus !== 'saved') projects.saveNow();
-    history.reset(start === 'blank' ? blankPlan() : starterPlan());
+    const sample = starterPlan();
+    const kept = projects.projects.find(
+      (p) => p.plan.name === EXAMPLE_PROJECT_NAME && samePlan(p.plan, sample),
+    );
+    if (kept) {
+      const already = kept.id === projects.currentProjectId;
+      openProject(kept);
+      return !already;
+    }
+    const mode = DESIGN_MODES.FURNITURE;
+    history.reset(sample);
+    setDesignMode(mode);
+    projects.createNamed(EXAMPLE_PROJECT_NAME, source, { plan: sample, designMode: mode, unitSystem });
+    setSelection(null);
+    closeFiles();
+    return true;
+  };
+
+  /**
+   * Start a new plan: an empty room, or the example (`openExample`). The current plan is kept: its
+   * last edits are saved first (autosave may not have run yet), and it stays in My Floor Plans.
+   */
+  const newProject = (start: NewPlanStart = 'blank') => {
+    if (start === 'sample') {
+      openExample('new_example');
+      return;
+    }
+    if (projects.saveStatus !== 'saved') projects.saveNow();
+    history.reset(blankPlan());
     setDesignMode(DESIGN_MODES.ROOM_SETUP);
-    projects.startNew(start === 'blank' ? 'new_blank' : 'new');
+    projects.startNew('new_blank');
     setSelection(null);
     closeFiles();
   };
@@ -90,5 +121,5 @@ export function useProjectActions({
     track('export_json', { kind: 'projects', count: list.length });
   };
 
-  return { openProject, newProject, renameCurrent, importConfig, exportProjects };
+  return { openProject, openExample, newProject, renameCurrent, importConfig, exportProjects };
 }

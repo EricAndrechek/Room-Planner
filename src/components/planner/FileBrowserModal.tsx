@@ -29,7 +29,7 @@ interface FileBrowserModalProps {
   locked?: LockedProject[];
   currentProjectId: string | null;
   unitSystem: UnitSystem;
-  /** Start a new plan (from the sample, or blank); the current one stays in the list. */
+  /** Start a new plan (blank, or the example); the current one stays in the list. */
   onNew: (start: NewPlanStart) => void;
   onOpen: (project: Project) => void;
   onRename: (id: string, name: string) => void;
@@ -103,12 +103,12 @@ export function FileBrowserModal(props: FileBrowserModalProps) {
               onClick={() => props.onNew(start)}
               title={`${hint}. Your current plan stays in this list.`}
               className={
-                start === 'sample'
+                start === 'blank'
                   ? 'flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors'
                   : 'flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-medium transition-colors'
               }
             >
-              {start === 'sample' && <Plus className="w-3.5 h-3.5" />} {label}
+              {start === 'blank' && <Plus className="w-3.5 h-3.5" />} {label}
             </button>
           ))}
           <button

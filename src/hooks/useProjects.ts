@@ -33,6 +33,17 @@ interface Options {
   initialSavedAt: Date | null;
   /** The document currently being edited. */
   doc: WorkingDoc;
+  /**
+   * With no current plan: the name the working document is saved under when it is first autosaved
+   * (instead of "Floor Plan - <date>"), and the analytics source then. A first visit: "My room".
+   */
+  initialNew?: NewProject;
+}
+
+/** How the next plan created by autosave is named, and where it came from (analytics). */
+interface NewProject {
+  name?: string;
+  source: string;
 }
 
 const AUTOSAVE_DELAY_MS = 500;
@@ -43,7 +54,7 @@ const AUTOSAVE_DELAY_MS = 500;
  * "Saved" is derived: the working document is saved when it is (by
  * reference) the snapshot last written. Any edit makes it unsaved and the
  * project is written 500ms after the last change; with no current project a
- * new one is created ("Floor Plan - <date>"), as the original app did.
+ * new one is created ("Floor Plan - <date>", as the original app did, unless it was given a name).
  *
  * Every write merges with what is stored (lib/storage.ts), so the list here also picks up plans
  * another tab saved meanwhile.
@@ -56,6 +67,7 @@ export function useProjects({
   initialSaved,
   initialSavedAt,
   doc,
+  initialNew,
 }: Options) {
   const [projects, setProjectsState] = useState(initialProjects);
   const [locked, setLocked] = useState(initialLocked);
@@ -63,7 +75,9 @@ export function useProjects({
   const [currentProjectId, setCurrentProjectId] = useState(initialProjectId);
   const [saved, setSaved] = useState<WorkingDoc | null>(initialSaved ? doc : null);
   const [lastSavedAt, setLastSavedAt] = useState(initialSavedAt);
-  const newProjectSource = useRef<string | null>(null);
+  const newProject = useRef<NewProject | null>(initialNew ?? null);
+  /** The name the working document will be saved under (shown until it is). */
+  const [pendingName, setPendingName] = useState(initialNew?.name ?? null);
   /** Plans deleted here this session: a merge must not bring them back from storage. */
   const deleted = useRef(new Set<string>());
 
@@ -110,7 +124,7 @@ export function useProjects({
         updateProjectPlan(projectsRef.current, existing.id, plan, current.designMode, now),
       );
     } else {
-      const name = defaultProjectName(now);
+      const name = newProject.current?.name ?? defaultProjectName(now);
       const project = createProject(
         name,
         withDoc(current.plan, name, current.unitSystem),
@@ -120,8 +134,9 @@ export function useProjects({
       currentIdRef.current = project.id;
       setCurrentProjectId(project.id);
       commitProjects([...projectsRef.current, project]);
-      track('project_created', { source: newProjectSource.current ?? 'autosave' });
-      newProjectSource.current = null;
+      track('project_created', { source: newProject.current?.source ?? 'autosave' });
+      newProject.current = null;
+      setPendingName(null);
     }
     setSaved(current);
     setLastSavedAt(now);
@@ -135,6 +150,8 @@ export function useProjects({
 
   /** Make `project` current; `snapshot` is the document the editor now shows for it. */
   const select = useCallback((project: Project, snapshot: WorkingDoc) => {
+    newProject.current = null;
+    setPendingName(null);
     currentIdRef.current = project.id;
     setCurrentProjectId(project.id);
     setSaved(snapshot);
@@ -143,7 +160,8 @@ export function useProjects({
 
   /** Detach from the current project; the next autosave creates a new one. */
   const startNew = useCallback((source = 'new') => {
-    newProjectSource.current = source;
+    newProject.current = { source };
+    setPendingName(null);
     currentIdRef.current = null;
     setCurrentProjectId(null);
     setSaved(null);
@@ -235,6 +253,7 @@ export function useProjects({
     locked,
     currentProjectId,
     currentProject: findProject(projects, currentProjectId),
+    pendingName,
     saveStatus,
     lastSavedAt,
     saveNow,
