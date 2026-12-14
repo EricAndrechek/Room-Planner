@@ -146,6 +146,81 @@ test.describe('phone-sized first visit', () => {
     expect(roomDims(await workingPlan(page))).toEqual({ width: 14, height: 12 });
     expect((await storedPlans(page)).map((p) => p.plan.name)).toEqual(['My room']);
   });
+
+  // The four parts together, as the phone task that started them: is an 84" x 60" rug fine in an
+  // 11' x 9'6" room, typed in inches?
+  test('their room typed in inches: wall lengths on the plan, the plan takes inches, the rug sizes follow', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await ready(page);
+    const walls = page.getByTestId('wall-measure');
+    await expect(walls).toHaveText(["12'", "12'", "12'", "12'"]);
+    expect((await storedUi(page)).unitsChosen).toBe(false);
+
+    // Width, Return, Length, Return: the first size with its unit makes the plan inches.
+    const width = page.getByLabel('Room width');
+    const length = page.getByLabel('Room length');
+    await width.click();
+    await page.keyboard.type('132"');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-notice="units-adopted"]')).toContainText(
+      'Now measuring in inches',
+    );
+    await expect(length).toBeFocused();
+    await page.keyboard.type('114"');
+    await page.keyboard.press('Enter');
+    await expect(width).toHaveValue('132');
+    await expect(length).toHaveValue('114');
+    await expect(page.getByLabel('Measure in')).toHaveValue('in');
+    await expect
+      .poll(async () => roomDims(await workingPlan(page)))
+      .toEqual({ width: 11, height: 9.5 });
+    await expect(walls).toHaveText(['132 in', '114 in', '132 in', '114 in']);
+
+    // The rug sizes are in inches too; Custom size goes straight to the rug's Width.
+    await page.getByRole('button', { name: /^2\. Items/ }).click();
+    await page.getByRole('button', { name: 'More items to add' }).click();
+    const menu = page.getByTestId('add-item-menu');
+    await menu.getByRole('button', { name: /^Rug/ }).click();
+    const sizes = page.getByTestId('rug-sizes').getByRole('button').filter({ hasText: /\S/ });
+    await expect(sizes.first()).toHaveText('36 × 60 in');
+    await menu.getByRole('button', { name: 'Custom size…' }).click();
+    await expect(page.getByLabel('Width of Rug')).toBeFocused();
+    await page.keyboard.type('84"');
+    await page.keyboard.press('Enter');
+    await expect(page.getByLabel('Depth of Rug')).toBeFocused();
+    await page.keyboard.type('60"');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => {
+        const rug = (await workingPlan(page)).items.find((i) => i.label === 'Rug');
+        return rug && [rug.rug, rug.width, rug.depth];
+      })
+      .toEqual([true, 7, 5]);
+    await expect(
+      page.locator('[data-testid="warning-badge"], [data-testid="door-block-badge"]'),
+    ).toHaveCount(0);
+  });
+
+  test('the example counts as units chosen: a size typed in inches there is echoed, not taken', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await ready(page);
+    await example(page).click();
+    await expect(planName(page, 'Example bedroom')).toBeVisible();
+    await expect.poll(async () => (await storedUi(page)).unitsChosen).toBe(true);
+    await page.getByRole('button', { name: /^1\. Room/ }).click();
+    const width = page.getByLabel('Room width');
+    await width.click();
+    await page.keyboard.type('150"');
+    await page.keyboard.press('Enter');
+    await expect(width).toHaveValue(`12'6"`);
+    await expect(page.getByTestId('dimension-echo')).toHaveText('= 150 in');
+    await expect(page.locator('[data-notice="units-adopted"]')).toHaveCount(0);
+    await expect(page.getByLabel('Measure in')).toHaveValue('ft-in');
+  });
 });
 
 test('a plan link on a first visit opens its plan in Furniture, and saves nothing else', async ({
