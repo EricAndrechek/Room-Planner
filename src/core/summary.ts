@@ -1,8 +1,9 @@
 /**
  * What a plan looks like, in counts and sizes, for analytics: how many rooms, doors, windows,
- * pieces and rugs it has, its floor area and its largest room, its display units, whether it is still the
- * plan the planner starts with, and how long its name is. Never a name, a label, a colour or a
- * position. The privacy page says exactly this (src/pages/privacy.astro): change them together.
+ * pieces and rugs it has, its floor area and its largest room, its display units, whether it is
+ * still the plan the planner starts with, and how long its name is. Never a name, a label, a colour
+ * or a position. The privacy page says exactly this (src/pages/privacy.astro): change them
+ * together. (Its "counts ... such as how many rooms and pieces a plan has" covers the rug count.)
  */
 import { outlineArea, roomBounds } from './geometry/walls';
 import type { Plan, Unit } from './schema';

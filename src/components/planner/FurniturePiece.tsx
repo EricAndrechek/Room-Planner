@@ -226,6 +226,8 @@ export const FurniturePiece = memo(function FurniturePiece({
         borderStyle,
         borderRadius: round ? '50%' : undefined,
         boxShadow: isActive && !isLocked ? SHADOW_ACTIVE : rug ? 'none' : SHADOW,
+        // A selected rug stays under the furniture on it: a ring shows its edges where they show.
+        ...(rug && isActive && { outline: '2px solid #059669', outlineOffset: 1 }),
       };
   return (
     <>

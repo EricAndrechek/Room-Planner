@@ -127,7 +127,7 @@ export function PieceShapeFields({ item, unitSystem, onChange }: PieceShapeField
           activeText="text-emerald-700"
         />
       </div>
-      <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer w-fit">
+      <label className="flex items-center gap-2 min-h-6 text-[11px] text-slate-600 cursor-pointer w-fit">
         <input
           type="checkbox"
           checked={!!item.rug}

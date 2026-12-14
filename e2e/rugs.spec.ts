@@ -27,17 +27,16 @@ const BED = {
 };
 
 /**
- * A 12' bedroom (in `unit`, which the plan shows) with the bed and a door on the left wall 4.5' to
- * 7.5' from the top, swinging in: a rug in the middle lies under the bed and in the door's swing.
+ * A 12' bedroom with the bed and a door on the left wall 4.5' to 7.5' from the top, swinging in: a
+ * rug in the middle lies under the bed and in the door's swing.
  */
-const bedroomLink = (unitSystem = 'ft-in') =>
+const BEDROOM_LINK =
   '/#j=' +
   Buffer.from(
     JSON.stringify({
       version: 4,
       name: 'Bedroom',
       unit: 'ft',
-      settings: { unitSystem },
       rooms: [
         {
           id: 'room-1',
@@ -46,6 +45,19 @@ const bedroomLink = (unitSystem = 'ft-in') =>
         },
       ],
       items: [BED],
+    }),
+  ).toString('base64url');
+
+/** A link to a 12' room with no doors holding `items`. */
+const planLink = (items: object[]) =>
+  '/#j=' +
+  Buffer.from(
+    JSON.stringify({
+      version: 4,
+      name: 'Bedroom',
+      unit: 'ft',
+      rooms: [{ id: 'room-1', outline: square(12), openings: [] }],
+      items,
     }),
   ).toString('base64url');
 
@@ -66,16 +78,19 @@ async function openRugSizes(page: Page) {
   return menu;
 }
 
+/** The size buttons and Custom size, as they read (the back arrow has no text). */
+const sizeButtons = (page: Page) =>
+  page.getByTestId('rug-sizes').getByRole('button').filter({ hasText: /\S/ });
+
 const warningBadges = (page: Page) =>
   page.locator('[data-testid="warning-badge"], [data-testid="door-block-badge"]');
 
-test('a 5’ × 8’ rug under the bed and in the door swing fits: no warning; the export draws it', async ({
+test('a 5’ × 8’ rug from Add Item lies under the bed and in the door swing: no warning', async ({
   page,
 }) => {
-  await open(page, bedroomLink());
+  await open(page, BEDROOM_LINK);
   const menu = await openRugSizes(page);
-  await expect(menu.getByTestId('rug-sizes').getByRole('button')).toHaveText([
-    'Back to the items',
+  await expect(sizeButtons(page)).toHaveText([
     "3' × 5'",
     "4' × 6'",
     "5' × 8'",
@@ -90,27 +105,37 @@ test('a 5’ × 8’ rug under the bed and in the door swing fits: no warning; t
   // In the middle of the room, its long side along the room: under the bed and in the door swing.
   const rug = piece(page, 'Rug');
   await expect(rug).toHaveAttribute('data-rug', 'true');
-  await expect(rug).toHaveAccessibleName(/^Rug, 8' by 5', at 2', 3' 6"/);
+  await expect(rug).toHaveAccessibleName(/^Rug, 8' by 5', at 2', 3'6"/);
+  await expect
+    .poll(async () => (await workingPlan(page)).items.find((i) => i.label === 'Rug'))
+    .toMatchObject({ rug: true, width: 8, depth: 5, placement: { x: 6, y: 6 } });
   const stored = (await workingPlan(page)).items.find((i) => i.label === 'Rug')!;
-  expect(stored).toMatchObject({ rug: true, width: 8, depth: 5, placement: { x: 6, y: 6 } });
-  await viewPlan(page);
   await expect(warningBadges(page)).toHaveCount(0);
 
   // The same piece as furniture overlaps the bed and blocks the door; as a rug again, it does not.
   await openStep(page, 'furniture');
-  const card = page.locator(`[data-card-id="${stored.id}"]`);
-  const flag = card.getByRole('checkbox', { name: /Rug or mat/ });
+  const flag = page
+    .locator(`[data-card-id="${stored.id}"]`)
+    .getByRole('checkbox', { name: /Rug or mat/ });
   await expect(flag).toBeChecked();
   await flag.uncheck();
-  await viewPlan(page);
   await expect(page.getByTestId('door-block-badge')).toHaveCount(1);
   await expect(page.getByTestId('warning-badge')).toHaveCount(2);
-  await openStep(page, 'furniture');
-  await card.getByRole('checkbox', { name: /Rug or mat/ }).check();
-  await viewPlan(page);
+  await flag.check();
   await expect(warningBadges(page)).toHaveCount(0);
+});
 
-  // The export: a PNG, and the plan drawn with the rug first, under the bed.
+test('the export draws the rug first, under the bed, and the PNG downloads', async ({ page }) => {
+  const rug = {
+    id: 'item-2',
+    label: 'Rug',
+    color: '#fcd34d',
+    width: 8,
+    depth: 5,
+    rug: true,
+    placement: { x: 6, y: 6, rotation: 0 },
+  };
+  await open(page, planLink([BED, rug]));
   await page.getByRole('button', { name: 'Export as image or PDF' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download PNG' }).click();
@@ -148,31 +173,24 @@ test('a tap on the bed picks the bed; a tap on the rug beside it picks the rug',
     rug: true,
     placement: { x: 6, y: 6, rotation: 0 },
   };
-  const link =
-    '/#j=' +
-    Buffer.from(
-      JSON.stringify({
-        version: 4,
-        name: 'Bedroom',
-        unit: 'ft',
-        rooms: [{ id: 'room-1', outline: square(12), openings: [] }],
-        // The rug listed after the bed: it is still drawn under it.
-        items: [BED, rug],
-      }),
-    ).toString('base64url');
+  // The rug listed after the bed: it is still drawn under it.
+  const link = planLink([BED, rug]);
   await open(page, link);
   await viewPlan(page);
   if (isNarrow(page)) await animationsSettled(page);
   const bed = piece(page, 'Queen bed');
   const rugPiece = piece(page, 'Rug');
-  const r = (await rugPiece.boundingBox())!;
-  const b = (await bed.boundingBox())!;
   // The rug's bottom-left corner, where nothing stands on it.
+  const r = (await rugPiece.boundingBox())!;
   await page.mouse.click(r.x + r.width * 0.06, r.y + r.height * 0.9);
   await expect(rugPiece).toHaveAttribute('aria-pressed', 'true');
   await expect(bed).toHaveAttribute('aria-pressed', 'false');
+  // A tap on a phone brings up the piece's card: back to the plan, where it has settled.
+  await viewPlan(page);
+  await animationsSettled(page);
   // Where the bed stands on the rug (the middle of the bed's lower half): the bed, even with the
   // rug selected.
+  const b = (await bed.boundingBox())!;
   await page.mouse.click(b.x + b.width / 2, b.y + b.height * 0.8);
   await expect(bed).toHaveAttribute('aria-pressed', 'true');
   await expect(rugPiece).toHaveAttribute('aria-pressed', 'false');
@@ -182,10 +200,11 @@ test('a tap on the bed picks the bed; a tap on the rug beside it picks the rug',
 test('in a metric plan the rug sizes are in centimetres; Custom size opens its Width', async ({
   page,
 }) => {
-  await open(page, bedroomLink('cm'));
+  await open(page, BEDROOM_LINK);
+  await openStep(page, 'room');
+  await page.locator('#unit-system').selectOption('cm');
   const menu = await openRugSizes(page);
-  await expect(menu.getByTestId('rug-sizes').getByRole('button')).toHaveText([
-    'Back to the items',
+  await expect(sizeButtons(page)).toHaveText([
     '80 × 150 cm',
     '120 × 170 cm',
     '140 × 200 cm',
@@ -199,6 +218,9 @@ test('in a metric plan the rug sizes are in centimetres; Custom size opens its W
   await expect(menu.getByRole('button', { name: /^Rug/ })).toBeFocused();
   await menu.getByRole('button', { name: /^Rug/ }).click();
   await menu.getByRole('button', { name: 'Custom size…' }).click();
+  await expect
+    .poll(async () => (await workingPlan(page)).items.some((i) => i.label === 'Rug'))
+    .toBe(true);
   const stored = (await workingPlan(page)).items.find((i) => i.label === 'Rug')!;
   expect(stored.rug).toBe(true);
   expect(stored.width * 30.48).toBeCloseTo(230, 0);
