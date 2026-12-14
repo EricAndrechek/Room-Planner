@@ -5,11 +5,43 @@
  * left (or top) end and the hinge side as drawn. Tests seed storage with the v3 keys, which the
  * first boot moves into the new ones.
  */
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
+import { starterPlan, withDoc } from '../src/lib/plans';
 
 export const WORKING_KEY = 'room-planner-working';
 export const PLANS_KEY = 'room-planner-plans';
 export const UI_KEY = 'room-planner-ui';
+
+/**
+ * Start from the example bedroom (6 pieces, a door and a window) in the Items step: what a first
+ * visit opened before it started on an empty room of the visitor's own, and what specs that work
+ * on the example's pieces start from. Seeded before the page loads as the working plan, not yet
+ * saved (the first autosave names it "Floor Plan - <date>"), with "Ready to work offline" used up
+ * (it never showed on a first visit). Only into an empty storage, once per tab: a reload, a second
+ * tab, or a spec that clears storage itself keeps what is stored. The app's own way there is the
+ * "Try the example" button (first-visit.spec.ts).
+ */
+export async function startFromExample(target: Page | BrowserContext): Promise<void> {
+  const plan = withDoc(starterPlan(), 'Untitled', 'ft-in');
+  await target.addInitScript(
+    ({ plan, keys }) => {
+      try {
+        if (sessionStorage.getItem('e2e-example')) return;
+        sessionStorage.setItem('e2e-example', '1');
+        if (keys.some((k) => localStorage.getItem(k) !== null)) return;
+        localStorage.setItem(keys[0]!, JSON.stringify(plan));
+        localStorage.setItem(
+          keys[2]!,
+          JSON.stringify({ currentPlanId: null, designMode: 'furniture' }),
+        );
+        localStorage.setItem('room-planner-offline-notice', '1');
+      } catch {
+        // about:blank and other opaque origins have no storage.
+      }
+    },
+    { plan, keys: [WORKING_KEY, PLANS_KEY, UI_KEY] },
+  );
+}
 
 interface Point {
   x: number;

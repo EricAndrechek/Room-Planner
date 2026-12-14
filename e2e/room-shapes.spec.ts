@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { workingPlan } from './storage';
+import { startFromExample, workingPlan } from './storage';
 import { seriousViolations } from './axe';
 import { animationsSettled, announcements, openStep, recordAnnouncements, viewPlan } from './ui';
 
@@ -8,6 +8,7 @@ import { animationsSettled, announcements, openStep, recordAnnouncements, viewPl
 // an L, and the outline in the export, the JSON and share links.
 
 async function ready(page: Page) {
+  await startFromExample(page);
   await page.goto('/');
   await page.waitForSelector('html[data-planner-ready]');
   await page.waitForTimeout(700);

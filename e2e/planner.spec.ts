@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
-import { storedPieces } from './storage';
+import { startFromExample, storedPieces } from './storage';
 
 const fixture = (name: string) =>
   JSON.parse(fs.readFileSync(new URL(`../src/core/__fixtures__/${name}`, import.meta.url), 'utf8'));
@@ -47,6 +47,7 @@ test('add, drag, rotate, undo, share, reopen and reload', async ({ page, browser
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
 
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   await expect(page.getByTestId('room')).toBeVisible();

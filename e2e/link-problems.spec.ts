@@ -20,7 +20,7 @@ async function open(page: Page, path: string) {
   await page.waitForSelector('html[data-planner-ready]');
 }
 
-/** Names of the saved plans (a first visit may autosave the starter plan; nothing else). */
+/** Names of the saved plans (a first visit may autosave its own empty room; nothing else). */
 const savedNames = async (page: Page) => (await storedPlans(page)).map((p) => p.plan.name);
 const expectNothingFromTheLink = async (page: Page) => {
   const names = await savedNames(page);

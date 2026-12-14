@@ -23,8 +23,8 @@ import { buildPlanUrl } from '../core/share/plan';
 import type { Plan, Project } from '../types';
 import { applySharedLink, boot, bootFromStorage } from './boot';
 import { changePiece, resizeRoom, takeOutPiece } from './edits';
-import { DEFAULT_PLAN_NAME, samePlan, starterPlan, withDoc } from './plans';
-import { createProject } from './projects';
+import { blankPlan, samePlan, starterPlan, withDoc } from './plans';
+import { FIRST_PROJECT_NAME, createProject } from './projects';
 import {
   KEYS,
   LEGACY_KEYS,
@@ -478,17 +478,24 @@ describe('a full or blocked storage', () => {
 });
 
 describe('robustness', () => {
-  it('empty storage: the starter room, a first visit, no saved plan', () => {
-    const state = bootFromStorage(createPlanStore(createMemoryStorage()), NOW);
-    expect(samePlan(state.plan, starterPlan())).toBe(true);
-    expect(state.plan.name).toBe(DEFAULT_PLAN_NAME);
+  it('empty storage: a first visit, on an empty room of the visitor’s own, no saved plan', () => {
+    const s = createMemoryStorage();
+    const state = bootFromStorage(createPlanStore(s), NOW);
+    // The starter room's size, with nothing in it (the sample is "Try the example").
+    expect(samePlan(state.plan, blankPlan())).toBe(true);
+    expect(state.plan.name).toBe(FIRST_PROJECT_NAME);
     expect(state.unitSystem).toBe('ft-in');
-    // First visit: furniture mode, so the sample pieces can be moved right away.
-    expect(state.designMode).toBe('furniture');
+    // Room Setup: its size comes first.
+    expect(state.designMode).toBe('room-setup');
     expect(state.firstVisit).toBe(true);
     expect(state.currentProjectId).toBeNull();
     expect(state.saveStatus).toBe('unsaved');
     expect(state.projects).toEqual([]);
+    // The next start is not a first visit, and opens the same room.
+    const again = bootFromStorage(createPlanStore(s), LATER);
+    expect(again.firstVisit).toBe(false);
+    expect(again.designMode).toBe('room-setup');
+    expect(samePlan(again.plan, blankPlan())).toBe(true);
   });
 
   it('a stored v3 layout without a stored mode keeps room setup (returning visitors)', () => {
@@ -552,6 +559,23 @@ describe('opening share links at boot', () => {
     expect(persisted.currentProjectId).toBe(result.state.currentProjectId);
     expect(persisted.plan).toEqual(result.state.plan);
     expect(persisted.projects).toEqual(result.state.projects);
+  });
+
+  it('a first visit through a link opens it in Furniture, and saves no empty room', async () => {
+    const s = createMemoryStorage();
+    const result = await boot(originalLinks.ftIn.url, createPlanStore(s), NOW);
+    expect(result.state.firstVisit).toBe(true);
+    expect(result.state.designMode).toBe('furniture');
+    expect(result.state.projects.map((p) => p.plan.name)).toEqual(['Café Plan']);
+    expect(createPlanStore(s).load(LATER).designMode).toBe('furniture');
+  });
+
+  it('a returning visitor opens a link in the step they were in', async () => {
+    const s = createMemoryStorage();
+    bootFromStorage(createPlanStore(s), NOW);
+    const result = await boot(originalLinks.ftIn.url, createPlanStore(s), LATER);
+    expect(result.state.firstVisit).toBe(false);
+    expect(result.state.designMode).toBe('room-setup');
   });
 
   it('re-opening the same link reuses the existing project (no duplicates)', async () => {

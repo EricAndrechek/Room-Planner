@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { startFromExample } from './storage';
 import { openStep, showEditor, viewPlan } from './ui';
 
 // Browser page translation (Chrome, Edge, Google Translate) swaps the text React rendered for
@@ -101,9 +102,10 @@ async function exercise(page: Page) {
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('button', { name: 'Redo' }).click();
+  // The units ("Measure in") are in Room Setup.
+  await openStep(page, 'room');
   await page.locator('#unit-system').selectOption('m');
   await page.locator('#unit-system').selectOption('ft-in');
-  await openStep(page, 'room');
   await openStep(page, 'furniture');
 }
 
@@ -112,6 +114,7 @@ for (const moveOriginal of [false, true]) {
     page,
   }) => {
     const errors = await watch(page);
+    await startFromExample(page);
     await page.goto('/');
     await page.waitForSelector('html[data-planner-ready]');
     await translatePage(page, moveOriginal);

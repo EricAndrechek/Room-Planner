@@ -16,6 +16,12 @@ export const defaultProjectName = (date: Date = new Date()): string =>
 
 export const SHARED_PROJECT_NAME = 'Shared Floor Plan';
 
+/** The empty room a first visit starts on: the visitor's own plan. */
+export const FIRST_PROJECT_NAME = 'My room';
+
+/** The sample bedroom ("Try the example"), named so it is never taken for the visitor's own plan. */
+export const EXAMPLE_PROJECT_NAME = 'Example bedroom';
+
 export const projectName = (project: Project): string => project.plan.name;
 
 export const createProject = (

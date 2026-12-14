@@ -60,7 +60,7 @@ const piece = (
 });
 
 /**
- * The sample bedroom a first visit (and "New plan") starts from: a 12' x 12' room with the bed
+ * The sample bedroom "Try the example" opens (as "Example bedroom"): a 12' x 12' room with the bed
  * under the window, clear of the door swing, nothing overlapping and everything inside the room
  * (defaults.test.ts). It is the v3 starter room as the 3 -> 4 migration reads it (plans.test.ts).
  */
@@ -104,7 +104,10 @@ export const starterPlan = (): Plan => ({
   ],
 });
 
-/** An empty room of the starter size: no doors, windows or furniture ("Start blank"). */
+/**
+ * An empty room of the starter size: no doors, windows or furniture. A first visit starts on it,
+ * and so does "Start blank".
+ */
 export const blankPlan = (): Plan => ({
   version: 4,
   name: DEFAULT_PLAN_NAME,
@@ -112,6 +115,10 @@ export const blankPlan = (): Plan => ({
   rooms: [{ id: 'room-1', outline: rectOutline(12, 12), openings: [] }],
   items: [],
 });
+
+/** Nothing in it yet: one room, no doors or windows, no pieces (placed or set aside). */
+export const isEmptyPlan = (plan: Pick<Plan, 'rooms' | 'items'>): boolean =>
+  plan.rooms.length === 1 && plan.rooms[0]!.openings.length === 0 && plan.items.length === 0;
 
 // --- Rooms ------------------------------------------------------------------------------------
 

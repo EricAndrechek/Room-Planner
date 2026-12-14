@@ -13,7 +13,14 @@ import { bootFromStorage } from '../src/lib/boot';
 import { createMemoryStorage, createPlanStore, LEGACY_KEYS } from '../src/lib/storage';
 import { samePlan } from '../src/lib/plans';
 import type { Plan } from '../src/types';
-import { PLANS_KEY, UI_KEY, WORKING_KEY, storedPlans, workingPlan } from './storage';
+import {
+  PLANS_KEY,
+  UI_KEY,
+  WORKING_KEY,
+  startFromExample,
+  storedPlans,
+  workingPlan,
+} from './storage';
 import { isNarrow, openStep } from './ui';
 
 // The move to the plan format in storage (docs/design/plan-format.md, section 4, and section 10's
@@ -293,6 +300,8 @@ test('a working plan from a newer Room Planner asks for an update and is never w
 test('every kind of edit undoes and redoes, one step each', async ({ page }) => {
   test.skip(isNarrow(page), 'the same history on phones; the controls are reached differently');
   test.setTimeout(90_000);
+  // The example: its door is Door 1, and its pieces are there for Clear room.
+  await startFromExample(page);
   await page.goto('/');
   await ready(page);
   const snapshots: string[] = [];

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { workingPlan } from './storage';
+import { startFromExample, workingPlan } from './storage';
 import {
   animationsSettled,
   announcements,
@@ -13,6 +13,9 @@ import {
 // Set aside (the inventory, PR 8, reworked for the Floor plans release): a toggle at the top of the
 // Items step, one action bar for the selected piece (and the same actions in each card's menu),
 // Undo instead of a confirmation, and pieces put back exactly where they are dropped or tapped.
+
+// Every test works on the example's pieces.
+test.beforeEach(({ page }) => startFromExample(page));
 
 async function ready(page: Page) {
   await page.waitForSelector('html[data-planner-ready]');

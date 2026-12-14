@@ -36,9 +36,11 @@ export function StepHeader(p: StepHeaderProps) {
     </div>
   );
   if (p.isActive) {
+    // Phones: hidden, the sheet's summary line and the step buttons above already say it (and the
+    // step's own controls start higher on a half-open sheet).
     return (
       <div
-        className="w-full flex items-center justify-between p-3 rounded-t-xl"
+        className="w-full flex items-center justify-between p-3 rounded-t-xl max-md:hidden"
         data-testid="step-header"
         data-ph="step-header"
       >

@@ -1,10 +1,10 @@
-import { useId, type ReactNode } from 'react';
+import { Children, useId, type ReactNode } from 'react';
 import { CircleHelp, Home, Info, Lock, Sofa } from 'lucide-react';
 import type { BottomSheet } from '../../hooks/useBottomSheet';
-import { DESIGN_MODES, UNIT_SYSTEMS } from '../../lib/constants';
+import { DESIGN_MODES } from '../../lib/constants';
 import { InstallButton } from './PwaNotices';
 import { SheetHeader, type SheetAction } from './SheetHeader';
-import type { DesignMode, UnitSystem } from '../../types';
+import type { DesignMode } from '../../types';
 
 /** Phones: the sidebar is a bottom sheet over the plan. */
 export interface SidebarSheet {
@@ -21,24 +21,22 @@ export interface SidebarSheet {
 
 interface SidebarProps {
   designMode: DesignMode;
-  unitSystem: UnitSystem;
   helpHref: string;
-  onUnitSystemChange: (units: UnitSystem) => void;
   onDesignModeChange: (mode: DesignMode) => void;
   /** Set on phones (below `md`): render as the bottom sheet. */
   sheet?: SidebarSheet;
+  /** The two steps' panels, Room Setup then Furniture. */
   children: ReactNode;
 }
 
 /**
  * Settings column: a fixed-width side panel on wide screens, a resizable bottom sheet on phones.
- * The same element and children either way, so nothing is lost when the layout switches.
+ * The same element and children either way, so nothing is lost when the layout switches. The
+ * units ("Measure in") are in Room Setup, under the room's size.
  */
 export function Sidebar({
   designMode,
-  unitSystem,
   helpHref,
-  onUnitSystemChange,
   onDesignModeChange,
   sheet,
   children,
@@ -52,28 +50,11 @@ export function Sidebar({
   const showStep = (step: 'room' | 'furniture') =>
     document.querySelector(`[data-step="${step}"]`)?.scrollIntoView({ block: 'nearest' });
   const s = sheet?.sheet;
-  // Units and the typing tip go to the end on phones, so a half-open sheet starts with the steps.
-  const unitsBlock = (
-    <div className="bg-indigo-50 p-3 border-b border-indigo-100">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor="unit-system" className="text-xs font-medium text-indigo-700">
-          Display Units:
-        </label>
-        <select
-          id="unit-system"
-          value={unitSystem}
-          onChange={(e) => onUnitSystemChange(e.target.value as UnitSystem)}
-          className="text-xs border border-indigo-200 rounded-sm px-2 py-1.5 bg-white focus:ring-2 focus:ring-indigo-500 outline-hidden"
-        >
-          {UNIT_SYSTEMS.map((u) => (
-            <option key={u.value} value={u.value}>
-              {u.label}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
-  );
+  // Phones: the step being edited first, the other one (collapsed) under it, so its controls
+  // start at the top of the sheet. The panels keep their keys, so moving one never remounts it.
+  const steps = Children.toArray(children);
+  if (s && !isRoomSetup) steps.reverse();
+  // The typing tip goes to the end on phones, so a half-open sheet starts with the steps.
   const infoBlock = (
     <div className="bg-slate-50 p-3 text-xs text-slate-600 border-b border-slate-100 flex gap-2 items-center">
       <Info className="w-4 h-4 shrink-0 text-slate-500" />
@@ -134,7 +115,6 @@ export function Sidebar({
         data-testid="sheet-content"
         data-sheet-content={s ? '' : undefined}
       >
-        {!s && unitsBlock}
         {/* Design Mode Switcher. Compact on phones (no heading or lock hint: the badge on the plan
             says what is locked), so a half-open sheet reaches the step's own controls. */}
         <div className={`bg-white border-b border-slate-200 ${s ? 'px-4 py-3' : 'p-4'}`}>
@@ -203,9 +183,8 @@ export function Sidebar({
 
         {!s && infoBlock}
 
-        <div className="p-4 space-y-4 min-w-0 md:min-w-[20rem]">{children}</div>
+        <div className="p-4 space-y-4 min-w-0 md:min-w-[20rem]">{steps}</div>
 
-        {s && unitsBlock}
         {s && infoBlock}
 
         <div className="mt-auto px-4 pb-4 pt-2 md:min-w-[20rem]">

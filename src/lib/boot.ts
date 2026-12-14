@@ -7,6 +7,7 @@ import { readSharePayload, stripShareLink, type LinkSource } from '../core/share
 import { detectVersion } from '../core/version';
 import type { Plan, Project, SaveStatus } from '../types';
 import type { AnalyticsProps } from './analytics';
+import { DESIGN_MODES } from './constants';
 import { linkSample, readFailureProps } from './diagnostics';
 import { linkProps, safeLinkFacts, type LinkProps } from './insights';
 import { newerPlanVersion } from './planVersion';
@@ -227,7 +228,10 @@ export const boot = async (
       link: linkRead,
     };
   }
-  const applied = applySharedLink(state, read, store, now);
+  // A first visit through a link opens it in Furniture (a first visit without one starts on an
+  // empty room in Room Setup): the link's plan is what they came to arrange.
+  const base = state.firstVisit ? { ...state, designMode: DESIGN_MODES.FURNITURE } : state;
+  const applied = applySharedLink(base, read, store, now);
   return {
     state: applied.state,
     shared: {

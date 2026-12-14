@@ -12,7 +12,7 @@ import { doorConnections, neighbourOf, roomName, sharedLength } from '../../core
 import { useId } from 'react';
 import { glowClass, useCardHighlight } from '../../hooks/useCardHighlight';
 import type { AddedOpening } from '../../hooks/useOpenings';
-import { DOOR_TYPES, WALL_OPTIONS } from '../../lib/constants';
+import { DOOR_TYPES, UNIT_SYSTEMS, WALL_OPTIONS } from '../../lib/constants';
 import { isRectangle, lShapeOf, wallLength, type LShape } from '../../core/geometry/walls';
 import {
   doorSwingAngle,
@@ -33,7 +33,7 @@ import {
 import type { Id, Opening, Plan, Room, RoomDims, UnitSystem } from '../../types';
 import { RoomsList, type RoomsListProps } from './RoomsList';
 import { DimensionInput } from './DimensionInput';
-import { RoomShapeFields } from './RoomShapeFields';
+import { RoomShapeFields, RoomShapePicker } from './RoomShapeFields';
 import { StepBody, StepHeader } from './StepHeader';
 import { Segmented } from './Segmented';
 
@@ -51,6 +51,10 @@ interface RoomSetupPanelProps {
   doors: Opening[];
   windows: Opening[];
   unitSystem: UnitSystem;
+  /** "Measure in": how lengths are shown, and read when typed without a unit. */
+  onUnitSystemChange: (units: UnitSystem) => void;
+  /** "Try the example" by the room's size (offered while the plan is still empty). */
+  onTryExample?: () => void;
   onRoomDimsChange: (dims: RoomDims) => void;
   /** Rectangle, L-shape or Custom (see `useRoomShape`). */
   shape: ShapeChoice;
@@ -143,7 +147,10 @@ const OPENING_POSITION_CLAMP = {
 const plural = (n: number, word: string) => `${n} ${word}${n !== 1 ? 's' : ''}`;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Step 1 group in the sidebar: room size, doors and windows. */
+/**
+ * Step 1 group in the sidebar, essentials first: the room's size, the units ("Measure in"), doors
+ * and windows (both Add buttons together), then the room's shape and the rooms list.
+ */
 export function RoomSetupPanel(props: RoomSetupPanelProps) {
   const { isActiveMode, expanded, room, doors, windows, unitSystem, plan } = props;
   const several = plan.rooms.length > 1;
@@ -214,9 +221,8 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
         <StepBody
           isActive={isActiveMode}
           onActivate={props.onActivate}
-          className="p-4 pt-2 space-y-6 border-t border-slate-100"
+          className={`p-4 pt-2 space-y-6 border-t border-slate-100 ${isActiveMode ? 'max-md:pt-4 max-md:border-t-0' : ''}`}
         >
-          <RoomsList plan={plan} unitSystem={unitSystem} {...props.rooms} />
           {several && (
             <h2
               className="flex items-center gap-2 text-sm font-semibold text-slate-800 border-t border-slate-100 pt-4"
@@ -231,7 +237,18 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
             unitSystem={unitSystem}
             inputClass={inputClass}
             smallInputClass={smallInput('focus:ring-indigo-500')}
-            onShapeChange={props.onShapeChange}
+            action={
+              props.onTryExample && (
+                <button
+                  type="button"
+                  onClick={props.onTryExample}
+                  className="shrink-0 rounded-sm px-1 -mr-1 text-xs font-medium text-indigo-700 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500 outline-hidden"
+                  data-ph="try-example"
+                >
+                  Try the example
+                </button>
+              )
+            }
             onRoomDimsChange={props.onRoomDimsChange}
             onLShapeChange={props.onLShapeChange}
             onWallLengthChange={props.onWallLengthChange}
@@ -239,20 +256,51 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
             onHighlightWall={props.onHighlightWall}
           />
 
-          {/* Doors */}
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="unit-system" className="text-xs font-medium">
+              Measure in
+            </label>
+            <select
+              id="unit-system"
+              value={unitSystem}
+              onChange={(e) => props.onUnitSystemChange(e.target.value as UnitSystem)}
+              className="min-w-0 text-xs border border-slate-200 rounded-sm px-2 py-1.5 bg-white focus:ring-2 focus:ring-indigo-500 outline-hidden"
+            >
+              {UNIT_SYSTEMS.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <section>
-            <div className="flex justify-between items-center mb-3">
-              <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Doors</h2>
+            <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+              Doors &amp; windows
+            </h2>
+            <div className="grid grid-cols-2 gap-2 mb-3">
               <button
                 type="button"
                 onClick={props.onAddDoor}
-                className="flex items-center gap-1 text-xs bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-2 py-1 rounded-sm font-medium transition-colors"
+                className="flex items-center justify-center gap-1 text-xs bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-2 py-1.5 rounded-sm font-medium transition-colors"
                 aria-label="Add Door"
               >
                 <Plus className="w-3 h-3" /> Add Door
               </button>
+              <button
+                type="button"
+                onClick={props.onAddWindow}
+                className="flex items-center justify-center gap-1 text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 px-2 py-1.5 rounded-sm font-medium transition-colors"
+                aria-label="Add Window"
+              >
+                <Plus className="w-3 h-3" /> Add Window
+              </button>
             </div>
-
+            {doors.length === 0 && windows.length === 0 && incoming.length === 0 && (
+              <div className="text-center py-3 text-slate-500 text-xs italic border-2 border-dashed border-slate-200 rounded-lg">
+                No doors or windows yet
+              </div>
+            )}
             <div className="space-y-3">
               {doors.map((door, index) => {
                 const place = openingPlace(room, door);
@@ -321,7 +369,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                         Type
                       </label>
                       {/* Phones: a full-size target with 16px text (smaller text zooms iOS in on
-                          focus); the plan shows the changed door above the sheet (Planner). */}
+                            focus); the plan shows the changed door above the sheet (Planner). */}
                       <select
                         id={fid('door', index, 'type')}
                         value={door.type}
@@ -460,11 +508,6 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                 );
               })}
 
-              {doors.length === 0 && incoming.length === 0 && (
-                <div className="text-center py-3 text-slate-500 text-xs italic border-2 border-dashed border-slate-200 rounded-lg">
-                  No doors added yet
-                </div>
-              )}
               {incoming.map((c) => (
                 <div
                   key={c.door.id}
@@ -484,24 +527,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                   </button>
                 </div>
               ))}
-            </div>
-          </section>
 
-          {/* Windows */}
-          <section>
-            <div className="flex justify-between items-center mb-3">
-              <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Windows</h2>
-              <button
-                type="button"
-                onClick={props.onAddWindow}
-                className="flex items-center gap-1 text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 px-2 py-1 rounded-sm font-medium transition-colors"
-                aria-label="Add Window"
-              >
-                <Plus className="w-3 h-3" /> Add Window
-              </button>
-            </div>
-
-            <div className="space-y-3">
               {windows.map((win, index) => {
                 const place = openingPlace(room, win);
                 const wallLen = wallLength(room, place.wall);
@@ -612,14 +638,12 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                   </div>
                 );
               })}
-
-              {windows.length === 0 && (
-                <div className="text-center py-3 text-slate-500 text-xs italic border-2 border-dashed border-blue-100 rounded-lg">
-                  No windows added yet
-                </div>
-              )}
             </div>
           </section>
+
+          <RoomShapePicker shape={props.shape} onShapeChange={props.onShapeChange} />
+
+          <RoomsList plan={plan} unitSystem={unitSystem} {...props.rooms} />
 
           {isActiveMode && (
             <button
