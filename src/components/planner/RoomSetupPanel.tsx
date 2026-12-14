@@ -22,7 +22,14 @@ import {
 } from '../../core/geometry/doors';
 import { feetToDisplay } from '../../core/units';
 import type { OpeningPatch, ShapeChoice } from '../../lib/edits';
-import { areaText, floorArea, openingPlace, roomSize, wallLabel } from '../../lib/plans';
+import {
+  areaText,
+  floorArea,
+  openingPlace,
+  positionCorners,
+  roomSize,
+  wallLabel,
+} from '../../lib/plans';
 import type { Id, Opening, Plan, Room, RoomDims, UnitSystem } from '../../types';
 import { RoomsList, type RoomsListProps } from './RoomsList';
 import { DimensionInput } from './DimensionInput';
@@ -63,6 +70,8 @@ interface RoomSetupPanelProps {
   onChangeWall: (type: 'door' | 'window', id: Id, wall: number) => void;
   /** The door/window just added: its card is scrolled into view and briefly highlighted. */
   highlight?: AddedOpening | null;
+  /** Focus moved into a door's or window's card: the plan shows where it is on its wall. */
+  onEditOpening?: (id: Id) => void;
 }
 
 /** What a door's `hinge` setting is called for its type. */
@@ -132,6 +141,7 @@ const OPENING_POSITION_CLAMP = {
   min: 'the start of the wall',
 };
 const plural = (n: number, word: string) => `${n} ${word}${n !== 1 ? 's' : ''}`;
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Step 1 group in the sidebar: room size, doors and windows. */
 export function RoomSetupPanel(props: RoomSetupPanelProps) {
@@ -151,6 +161,8 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
     'w-full p-2 border border-slate-200 rounded-sm focus:ring-2 focus:ring-indigo-500 outline-hidden';
   const smallInput = (ring: string) =>
     `w-full p-1.5 text-xs border border-slate-200 rounded-sm focus:ring-2 ${ring} outline-hidden`;
+  // A door's or window's card being edited: the plan shows where it is on its wall.
+  const editing = (id: Id) => ({ onFocus: () => props.onEditOpening?.(id) });
 
   return (
     <div
@@ -245,6 +257,9 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
               {doors.map((door, index) => {
                 const place = openingPlace(room, door);
                 const wallLen = wallLength(room, place.wall);
+                // Where its position is measured from, and how far its far edge is from the other end.
+                const corners = positionCorners(room, place.wall);
+                const rest = Math.max(0, wallLen - place.position - place.width);
                 const card = { type: 'door', id: door.id } as const;
                 const lit = isHighlighted(card);
                 const other = several ? neighbourOf(plan, room, door) : null;
@@ -261,6 +276,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                     className={`p-3 bg-white rounded-lg border border-slate-200 ${glow(lit, 'ring-indigo-400')}`}
                     data-testid="door-card"
                     data-highlighted={lit || undefined}
+                    {...editing(door.id)}
                   >
                     <div className="flex justify-between items-center mb-2">
                       <span className="flex items-center gap-1.5 min-w-0 text-xs font-medium text-slate-700">
@@ -358,7 +374,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           htmlFor={fid('door', index, 'position')}
                           className="block text-[10px] text-slate-500 mb-1"
                         >
-                          Position
+                          From {corners.from} corner
                         </label>
                         <DimensionInput
                           id={fid('door', index, 'position')}
@@ -368,12 +384,23 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           min={0}
                           max={Math.max(0, wallLen - place.width)}
                           clamp={OPENING_POSITION_CLAMP}
-                          label="Door position"
+                          label={`Door position, from the ${corners.from} corner`}
+                          describedBy={fid('door', index, 'position-hint')}
                           field="door-position"
                           unitSystem={unitSystem}
                         />
+                        <p
+                          id={fid('door', index, 'position-hint')}
+                          className="mt-1 text-[10px] leading-tight text-slate-500"
+                        >
+                          to the door's near edge
+                        </p>
                       </div>
                     </div>
+                    <p className="mb-2 text-[10px] text-slate-500" data-testid="other-corner">
+                      {capital(corners.to)} corner to the door:{' '}
+                      <span translate="no">{feetToDisplay(rest, unitSystem)}</span>
+                    </p>
 
                     {(hasHingeSide(door.type) || isSwingDoor(door.type)) && (
                       <div className="flex gap-2">
@@ -478,6 +505,8 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
               {windows.map((win, index) => {
                 const place = openingPlace(room, win);
                 const wallLen = wallLength(room, place.wall);
+                const corners = positionCorners(room, place.wall);
+                const rest = Math.max(0, wallLen - place.position - place.width);
                 const card = { type: 'window', id: win.id } as const;
                 const lit = isHighlighted(card);
                 return (
@@ -487,6 +516,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                     className={`p-3 bg-blue-50/30 rounded-lg border border-blue-100 ${glow(lit, 'ring-blue-400')}`}
                     data-testid="window-card"
                     data-highlighted={lit || undefined}
+                    {...editing(win.id)}
                   >
                     {several && sharedLength(plan, room, win) > 1e-3 && (
                       <p
@@ -552,7 +582,7 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           htmlFor={fid('window', index, 'position')}
                           className="block text-[10px] text-slate-500 mb-1"
                         >
-                          Position
+                          From {corners.from} corner
                         </label>
                         <DimensionInput
                           id={fid('window', index, 'position')}
@@ -562,12 +592,23 @@ export function RoomSetupPanel(props: RoomSetupPanelProps) {
                           min={0}
                           max={Math.max(0, wallLen - place.width)}
                           clamp={OPENING_POSITION_CLAMP}
-                          label="Window position"
+                          label={`Window position, from the ${corners.from} corner`}
+                          describedBy={fid('window', index, 'position-hint')}
                           field="window-position"
                           unitSystem={unitSystem}
                         />
+                        <p
+                          id={fid('window', index, 'position-hint')}
+                          className="mt-1 text-[10px] leading-tight text-slate-500"
+                        >
+                          to the window's near edge
+                        </p>
                       </div>
                     </div>
+                    <p className="mt-2 text-[10px] text-slate-500" data-testid="other-corner">
+                      {capital(corners.to)} corner to the window:{' '}
+                      <span translate="no">{feetToDisplay(rest, unitSystem)}</span>
+                    </p>
                   </div>
                 );
               })}

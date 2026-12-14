@@ -29,7 +29,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useNotice } from '../../hooks/useNotice';
 import { useOpenings } from '../../hooks/useOpenings';
-import { usePanZoom, type ViewInsets } from '../../hooks/usePanZoom';
+import { usePanZoom } from '../../hooks/usePanZoom';
 import { usePlanSnapshot } from '../../hooks/usePlanSnapshot';
 import { useScreenState } from '../../hooks/useScreenState';
 import { usePointerDrag } from '../../hooks/usePointerDrag';
@@ -94,17 +94,21 @@ import { FloatingZoomControls } from './ZoomControls';
 import { fixChoices, WarningPopover, warningIssues, type WarningFix } from './WarningPopover';
 import { insideFit, warningFix } from '../../lib/warningFixes';
 
-/** Phones: the mode badge covers the top of the plan (px)... */
-const BADGE_INSET = 40;
-/** ...and, with several rooms, the room chips under it. */
+/**
+ * The mode badge covers the top of the plan (px; it ends 49 px down). The plan is fitted below it
+ * so the top wall's length (drawn outside the wall, PlanMeasures) shows...
+ */
+const BADGE_INSET = 50;
+/** ...and on phones, with several rooms, the room chips under it... */
 const CHIPS_INSET = 48;
+/** ...or on wide screens, the room chips along the bottom (they end 53 px up). */
+const BOTTOM_CHIPS_INSET = 48;
 /** A press on the plan that moves less than this (px) while placing a piece is a tap. */
 const TAP_SLOP_PX = 8;
 /** How long an Undo offer stays (ms). */
 const UNDO_MS = 8000;
 /** ...and the zoom pill and Snap chip ride this far above the sheet (px, with their gap). */
 const FLOATING_ROW_INSET = 60;
-const NO_INSETS: ViewInsets = { top: 0, bottom: 0 };
 
 interface PlannerProps {
   store: PlanStore;
@@ -191,8 +195,11 @@ export function Planner({ store, initial }: PlannerProps) {
   const sheetInset = isMobile && detent !== 'full' ? sheet.heights[detent] + FLOATING_ROW_INSET : 0;
   const topInset = BADGE_INSET + (several ? CHIPS_INSET : 0);
   const viewInsets = useMemo(
-    () => (isMobile ? { top: topInset, bottom: sheetInset } : NO_INSETS),
-    [isMobile, sheetInset, topInset],
+    () =>
+      isMobile
+        ? { top: topInset, bottom: sheetInset }
+        : { top: BADGE_INSET, bottom: several ? BOTTOM_CHIPS_INSET : 0 },
+    [isMobile, sheetInset, topInset, several],
   );
   const {
     zoom,
@@ -366,6 +373,22 @@ export function Planner({ store, initial }: PlannerProps) {
     },
     [isMobile, reveal],
   );
+  /**
+   * A door's or window's distances to both ends of its wall show while it is selected, or since
+   * its card was last focused (they stay after its field is left, so the change can be checked on
+   * the plan) until something is selected, the floor is tapped or another step is opened.
+   */
+  const [editingOpening, setEditingOpening] = useState<Id | null>(null);
+  const [editingSince, setEditingSince] = useState(selection);
+  if (editingSince !== selection) {
+    setEditingSince(selection);
+    if (selection) setEditingOpening(null);
+  }
+  if (!isRoomSetup && editingOpening !== null) setEditingOpening(null);
+  const measuredOpeningId = isRoomSetup
+    ? (editingOpening ??
+      (selection?.type === 'door' || selection?.type === 'window' ? selection.id : null))
+    : null;
   /** Pan just enough that a piece is not under the sheet (or off the edge). */
   const revealPiece = useCallback(
     (id: Id) => {
@@ -681,6 +704,7 @@ export function Planner({ store, initial }: PlannerProps) {
   const deselect = () => {
     sel.clearSelection();
     roomShape.clearCorner();
+    setEditingOpening(null);
     focusCanvas();
   };
   useFloorTap(containerRef, deselect);
@@ -1248,13 +1272,20 @@ export function Planner({ store, initial }: PlannerProps) {
                 openings.updateDoor(id, patch);
                 showOpening(id);
               }}
-              onDeleteDoor={openings.deleteDoor}
+              onDeleteDoor={(id) => {
+                openings.deleteDoor(id);
+                setEditingOpening(null);
+              }}
               onAddWindow={addWindow}
               onUpdateWindow={(id, patch) => {
                 openings.updateWindow(id, patch);
                 showOpening(id);
               }}
-              onDeleteWindow={openings.deleteWindow}
+              onDeleteWindow={(id) => {
+                openings.deleteWindow(id);
+                setEditingOpening(null);
+              }}
+              onEditOpening={setEditingOpening}
               onChangeWall={changeOpeningWall}
               highlight={latestCard(
                 openings.lastAdded,
@@ -1351,6 +1382,7 @@ export function Planner({ store, initial }: PlannerProps) {
               activeRoomId={activeRoomId}
               labelItems={labelItems}
               onEditRoomSize={(id) => editRoomSize(id, 'plan')}
+              measuredOpeningId={measuredOpeningId}
               rooms={
                 isRoomSetup && several
                   ? { onSelect: selectRoom, onPointerDown: rooms.startRoomDrag, drag: rooms.drag }
