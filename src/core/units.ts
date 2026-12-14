@@ -15,7 +15,8 @@ export const roundNum = (num: number, decimals = 2): number => {
 export const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
 
-type LengthUnit = 'ft' | 'in' | 'm' | 'cm' | 'mm';
+/** A unit a length can be typed in. */
+export type LengthUnit = 'ft' | 'in' | 'm' | 'cm' | 'mm';
 
 const FEET_PER: Record<LengthUnit, number> = {
   ft: 1,
@@ -174,6 +175,17 @@ export function parseLength(
   unitSystem: UnitSystem = 'ft-in',
   options: ParseOptions = {},
 ): LengthParse {
+  const r = readLength(input, unitSystem, options);
+  return r.ok ? { ok: true, feet: r.feet } : r;
+}
+
+/** A typed length read into its values, each with the unit it was read in. */
+type LengthRead =
+  | { ok: true; feet: number; units: LengthUnit[]; explicit: boolean }
+  | { ok: false; problem: LengthProblem };
+
+/** `parseLength`, also saying which unit each value was read in and whether the first had a unit. */
+function readLength(input: string, unitSystem: UnitSystem, options: ParseOptions): LengthRead {
   // Stray marks after the last value's own mark add nothing: `9'9""`, `9'9"'`, `99":`, `9' .`.
   const str = normalizeLength(input, options)
     .replace(/(\d\.?\s*['"])[\s'".:;,]+$/, '$1')
@@ -220,6 +232,7 @@ export function parseLength(
   /** The unit a bare number is read in, as a length unit (feet & inches: feet). */
   const systemUnit: LengthUnit = feetLike ? 'ft' : unitSystem;
   let total = 0;
+  const units: LengthUnit[] = [];
   // The unit of the value before (a bare first number counts as the active unit's).
   let prev: LengthUnit | null = null;
   for (const t of tokens) {
@@ -237,10 +250,44 @@ export function parseLength(
       return { ok: false, problem: 'invalid' }; // "6in 2ft", "20cm 1m": larger after smaller
     }
     total += t.value * FEET_PER[unit];
+    units.push(unit);
     prev = unit;
   }
-  return { ok: true, feet: negative ? -total : total };
+  return {
+    ok: true,
+    feet: negative ? -total : total,
+    units,
+    explicit: tokens[0]!.unit !== null,
+  };
 }
+
+/**
+ * The unit a length was typed in, when the text says so: the first value's own unit (`84"` and
+ * `84 inches` are inches, `7'6"` and `7 ft` feet, `1m 20` meters). Null for a bare number (read in
+ * the active unit system) and for anything that is not a length.
+ */
+export function typedUnit(
+  input: string,
+  unitSystem: UnitSystem = 'ft-in',
+  options: ParseOptions = {},
+): LengthUnit | null {
+  const r = readLength(input, unitSystem, options);
+  return r.ok && r.explicit ? r.units[0]! : null;
+}
+
+/** The unit system that shows lengths in `unit` (feet: feet & inches). Null for millimeters. */
+export const unitSystemFor = (unit: LengthUnit): UnitSystem | null =>
+  unit === 'ft' ? 'ft-in' : unit === 'mm' ? null : unit;
+
+/** Whether `unitSystem` shows lengths in `unit` (feet & inches and decimal feet are both feet). */
+export const showsUnit = (unitSystem: UnitSystem, unit: LengthUnit): boolean =>
+  unit === 'ft' ? unitSystem === 'ft-in' || unitSystem === 'ft' : unitSystem === unit;
+
+/** A length as it is said in `unit`: `7'6"`, `90 in`, `2.29 m`, `228.6 cm`, `2286 mm`. */
+export const lengthIn = (feet: number, unit: LengthUnit): string =>
+  unit === 'mm'
+    ? `${roundNum(feet / FEET_PER_MM, 0)} mm`
+    : feetToDisplay(feet, unit === 'ft' ? 'ft-in' : unit);
 
 /**
  * Parse a user-entered length into feet (see `parseLength`); 0 for anything that is not a length.
@@ -403,33 +450,36 @@ export interface Reading {
 }
 
 /**
- * A plausible other reading of a size that is out of range or unusually large, or null when there
- * is none. Only a unit-less number is reinterpreted, as the usual slip for each unit system:
- * - feet & inches: for a room, a bare 3-4 digit number is feet then inches (`117` = 11'7",
- *   `1210` = 12'10"; the inches must be 0-11); for anything else (`kind: 'piece'`) a bare number
- *   is first read as inches (`60` = 60" = 5'), people measure furniture in inches;
- * - decimal feet: for a piece, inches too;
+ * Plausible other readings of a size that is out of range or unusually large, the likeliest first;
+ * none when there is none. Only a unit-less number is reinterpreted, as the usual slip for each
+ * unit system:
+ * - feet & inches and decimal feet, for a room: inches first (`132` = 132" = 11', people measure
+ *   with a tape in inches), then for a bare 3-4 digit number feet then inches (`117` = 11'7",
+ *   `1210` = 12'10"; the inches must be 0-11);
+ * - for anything else (`kind: 'piece'`) one reading: inches (`60` = 60" = 5'), or in feet & inches
+ *   failing that, feet then inches;
  * - meters: a bare number is centimeters (`450` = 4.5 m); centimeters: millimeters (too large)
  *   or meters (too small: `0,8` = 0.8 m).
- * The result must itself be a sensible size: within [`min`, `max`] feet.
+ * Each reading must itself be a sensible size: within [`min`, `max`] feet.
  */
-export function otherReading(
+export function otherReadings(
   input: string,
   unitSystem: UnitSystem,
   { min, max }: { min: number; max: number },
   kind: SizeKind = 'room',
   options: ParseOptions = {},
-): Reading | null {
+): Reading[] {
   // A comma that could be a decimal point or a thousands separator: if the other reading fits, offer it.
   const decimal = options.decimal ?? '.';
   const here = normalizeLength(input, { decimal });
   const there = normalizeLength(input, { decimal: otherSeparator(decimal) });
   if (here !== there) {
     const r = parseLength(input, unitSystem, { decimal: otherSeparator(decimal) });
-    if (r.ok && r.feet >= min - 1e-9 && r.feet <= max + 1e-9) return { feet: r.feet, typed: there };
+    if (r.ok && r.feet >= min - 1e-9 && r.feet <= max + 1e-9)
+      return [{ feet: r.feet, typed: there }];
   }
   const s = here;
-  if (!/^\d*\.?\d+$/.test(s)) return null;
+  if (!/^\d*\.?\d+$/.test(s)) return [];
   const n = Number(s);
   const ok = (feet: number, typed: string): Reading | null =>
     feet >= min - 1e-9 && feet <= max + 1e-9 ? { feet, typed } : null;
@@ -445,18 +495,29 @@ export function otherReading(
           : null;
     return feet === null ? null : ok(feet, feetToDisplay(feet, 'ft-in'));
   };
-  if (unitSystem === 'ft-in') {
-    return kind === 'piece' ? (asInches() ?? asFeetInches()) : asFeetInches();
+  const some = (...readings: (Reading | null)[]) =>
+    readings.filter((r): r is Reading => r !== null);
+  if (unitSystem === 'ft-in' || unitSystem === 'ft') {
+    if (kind === 'room') return some(asInches(), asFeetInches());
+    return some(unitSystem === 'ft-in' ? (asInches() ?? asFeetInches()) : asInches());
   }
-  if (unitSystem === 'ft') return kind === 'piece' ? asInches() : null;
-  if (unitSystem === 'm') return ok(n * FEET_PER_CM, `${s} cm`);
+  if (unitSystem === 'm') return some(ok(n * FEET_PER_CM, `${s} cm`));
   if (unitSystem === 'cm') {
-    return n * FEET_PER_CM > max
-      ? ok(n * FEET_PER_MM, `${s} mm`)
-      : ok(n * FEET_PER_METER, `${s} m`);
+    return some(
+      n * FEET_PER_CM > max ? ok(n * FEET_PER_MM, `${s} mm`) : ok(n * FEET_PER_METER, `${s} m`),
+    );
   }
-  return null;
+  return [];
 }
+
+/** The likeliest of `otherReadings`, or null. */
+export const otherReading = (
+  input: string,
+  unitSystem: UnitSystem,
+  range: { min: number; max: number },
+  kind: SizeKind = 'room',
+  options: ParseOptions = {},
+): Reading | null => otherReadings(input, unitSystem, range, kind, options)[0] ?? null;
 
 /** One step of what a field shows, in feet: a whole inch, 0.01 ft, 0.1 in, 0.01 m, 0.1 cm. */
 const displayStepFeet = (unitSystem: UnitSystem): number => {

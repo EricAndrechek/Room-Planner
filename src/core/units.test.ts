@@ -9,7 +9,9 @@ import {
   formatArea,
   formatHint,
   inputShape,
+  lengthIn,
   otherReading,
+  otherReadings,
   normalizeLength,
   parseLength,
   parseToFeet,
@@ -19,7 +21,10 @@ import {
   nudgeStep,
   roomConfirmAboveFeet,
   roomMaxFeet,
+  showsUnit,
   suggestReading,
+  typedUnit,
+  unitSystemFor,
 } from './units';
 import type { UnitSystem } from './types';
 
@@ -246,20 +251,24 @@ describe('room size limits', () => {
 describe('suggestReading', () => {
   const range = { min: 1, max: 50 };
   it.each([
-    ['117', 11 + 7 / 12],
+    // Inches first, when that is a room: a tape measure reads in inches.
+    ['117', 117 / 12],
+    ['120', 10],
+    ['132', 11],
+    ['60', 5],
+    [' 117 ', 117 / 12],
+    // Too many inches for a room: feet then inches.
     ['1210', 12 + 10 / 12],
     ['1011', 10 + 11 / 12],
-    ['120', 12],
     ['1200', 12],
-    [' 117 ', 11 + 7 / 12],
-  ])('feet & inches: bare %s reads as feet then inches', (input, feet) => {
+  ])('feet & inches: bare %s for a room', (input, feet) => {
     close(suggestReading(input, 'ft-in', range)!, feet);
   });
 
-  it.each(['1015', "117'", '117 ft', '11 7', '60', '12345', '11.7', '999'])(
+  it.each(['1015', "117'", '117 ft', '11 7', '12345', '11.7', '999'])(
     'feet & inches: no reading for %s',
     (input) => {
-      // 999 would be 99'9": not a sensible room either.
+      // 999 would be 83'3" in inches or 99'9": not a sensible room either way.
       expect(suggestReading(input, 'ft-in', range)).toBeNull();
     },
   );
@@ -272,8 +281,8 @@ describe('suggestReading', () => {
     expect(suggestReading('45000', 'm', metric)).toBeNull(); // 450 m: still not sensible
   });
 
-  it('decimal feet and inches have no reading', () => {
-    expect(suggestReading('117', 'ft', range)).toBeNull();
+  it('decimal feet reads a room in inches too; inches has no other reading', () => {
+    close(suggestReading('117', 'ft', range)!, 117 / 12);
     expect(suggestReading('1404', 'in', range)).toBeNull();
   });
 });
@@ -417,12 +426,12 @@ describe('otherReading', () => {
       feet: 5,
       typed: '60"',
     });
-    // A room keeps its feet-then-inches reading, and never inches.
+    // A room too: inches first (117" = 9'9"), then feet and inches.
     expect(otherReading('117', 'ft-in', { min: 1, max: 50 }, 'room')).toEqual({
-      feet: 11 + 7 / 12,
-      typed: `11'7"`,
+      feet: 117 / 12,
+      typed: '117"',
     });
-    expect(otherReading('75', 'ft-in', { min: 1, max: 50 }, 'room')).toBeNull();
+    expect(otherReading('75', 'ft-in', { min: 1, max: 50 }, 'room')?.feet).toBe(6.25);
     // Inches out of range too: the feet-then-inches reading, if that fits.
     expect(otherReading('117', 'ft-in', { min: 0.1, max: 12 }, 'piece')?.feet).toBeCloseTo(9.75, 6);
     expect(otherReading('1404', 'ft-in', { min: 0.1, max: 12 }, 'piece')).toBeNull();
@@ -449,20 +458,113 @@ describe('otherReading', () => {
       typed: '9.9 m',
     });
     expect(otherReading('9', 'cm', room, 'room')?.typed).toBe('9 m');
-    // Bare numbers in feet & inches keep their feet-then-inches reading only when it is a size.
-    expect(otherReading('99', 'ft-in', { min: 1, max: 50 }, 'room')).toBeNull();
-    expect(otherReading('129', 'ft-in', { min: 1, max: 50 }, 'room')?.typed).toBe(`12'9"`);
+    // Bare numbers in feet & inches: inches, or feet then inches, only when that is a room size.
+    expect(otherReading('99', 'ft-in', { min: 1, max: 50 }, 'room')?.typed).toBe('99"');
+    expect(otherReading('1209', 'ft-in', { min: 1, max: 50 }, 'room')?.typed).toBe(`12'9"`);
     expect(otherReading('999', 'ft-in', { min: 1, max: 50 }, 'room')).toBeNull();
   });
 
-  it('decimal feet: inches for a piece only', () => {
+  it('decimal feet: inches for a piece, and inches first for a room', () => {
     expect(otherReading('30', 'ft', { min: 0.1, max: 12 }, 'piece')?.feet).toBe(2.5);
-    expect(otherReading('30', 'ft', { min: 1, max: 12 }, 'room')).toBeNull();
+    expect(otherReading('30', 'ft', { min: 1, max: 12 }, 'room')?.feet).toBe(2.5);
   });
 
   it('only a bare number is reinterpreted', () => {
     expect(otherReading(`60'`, 'ft-in', { min: 0.1, max: 12 }, 'piece')).toBeNull();
     expect(otherReading('60 ft', 'ft-in', { min: 0.1, max: 12 }, 'piece')).toBeNull();
+    expect(otherReadings('132"', 'ft-in', { min: 1, max: 50 }, 'room')).toEqual([]);
+  });
+});
+
+describe('otherReadings: a room side typed as a bare number (a tape measure reads inches)', () => {
+  const room = { min: 1, max: 50 };
+  const readings = (input: string, units: UnitSystem, kind: 'room' | 'piece' = 'room') =>
+    otherReadings(input, units, kind === 'room' ? room : { min: 0.1, max: 12 }, kind).map((r) => [
+      r.typed,
+      roundNum(r.feet, 4),
+    ]);
+
+  it.each(['ft-in', 'ft'] as const)('%s: inches first, then feet and inches', (units) => {
+    // The phone audit's room: 132" x 114" (11' x 9'6").
+    expect(readings('132', units)).toEqual([
+      ['132"', 11],
+      [`13'2"`, roundNum(13 + 2 / 12, 4)],
+    ]);
+    expect(readings('114', units)).toEqual([
+      ['114"', 9.5],
+      [`11'4"`, roundNum(11 + 4 / 12, 4)],
+    ]);
+    // 4 digits: too many inches for a room; only feet and inches.
+    expect(readings('1210', units)).toEqual([[`12'10"`, roundNum(12 + 10 / 12, 4)]]);
+    // 2 digits: no feet-and-inches split.
+    expect(readings('84', units)).toEqual([['84"', 7]]);
+    // Neither is a room.
+    expect(readings('9999', units)).toEqual([]);
+  });
+
+  it('a split is only offered when it is itself a room size', () => {
+    // 600" = 50' (the line); 60'0" is over it.
+    expect(readings('600', 'ft-in')).toEqual([['600"', 50]]);
+    expect(readings('700', 'ft-in')).toEqual([]);
+  });
+
+  it('pieces keep one reading, inches first', () => {
+    expect(readings('117', 'ft-in', 'piece')).toEqual([['117"', 9.75]]);
+    expect(readings('1404', 'ft-in', 'piece')).toEqual([]);
+  });
+
+  it('metric keeps its centimeter reading', () => {
+    const metric = { min: 1, max: 15 * FEET_PER_METER };
+    expect(otherReadings('450', 'm', metric, 'room').map((r) => r.typed)).toEqual(['450 cm']);
+    expect(otherReadings('4500', 'cm', metric, 'room').map((r) => r.typed)).toEqual(['4500 mm']);
+  });
+});
+
+describe('typedUnit: the unit a size was typed in, when it says one', () => {
+  it.each([
+    ['84"', 'in'],
+    ['84”', 'in'],
+    ['84 in', 'in'],
+    ['84 inches', 'in'],
+    ["84''", 'in'],
+    ["7'", 'ft'],
+    [`7'6"`, 'ft'],
+    ['7 ft 6 in', 'ft'],
+    ['7 feet', 'ft'],
+    ["12'6", 'ft'],
+    ['2.5 m', 'm'],
+    ['1m 20', 'm'],
+    ['150cm', 'cm'],
+    ['1500 mm', 'mm'],
+  ] as const)('%s -> %s', (input, unit) => {
+    expect(typedUnit(input, 'ft-in')).toBe(unit);
+    // Whatever the active unit system.
+    expect(typedUnit(input, 'cm')).toBe(unit);
+  });
+
+  it.each(['84', '11 7', '', 'abc', `5' x 3'`, '7in 5'])('%j: none', (input) => {
+    expect(typedUnit(input, 'ft-in')).toBeNull();
+  });
+
+  it('maps to the unit system that shows it, and says when one already does', () => {
+    expect(unitSystemFor('in')).toBe('in');
+    expect(unitSystemFor('ft')).toBe('ft-in');
+    expect(unitSystemFor('m')).toBe('m');
+    expect(unitSystemFor('cm')).toBe('cm');
+    expect(unitSystemFor('mm')).toBeNull();
+    expect(showsUnit('ft', 'ft')).toBe(true);
+    expect(showsUnit('ft-in', 'ft')).toBe(true);
+    expect(showsUnit('ft-in', 'in')).toBe(false);
+    expect(showsUnit('in', 'in')).toBe(true);
+    expect(showsUnit('m', 'cm')).toBe(false);
+  });
+
+  it('lengthIn says a length in the unit it was typed in', () => {
+    expect(lengthIn(7, 'in')).toBe('84 in');
+    expect(lengthIn(7.5, 'ft')).toBe(`7'6"`);
+    expect(lengthIn(2.5 * FEET_PER_METER, 'm')).toBe('2.5 m');
+    expect(lengthIn(150 * FEET_PER_CM, 'cm')).toBe('150 cm');
+    expect(lengthIn(1500 * FEET_PER_MM, 'mm')).toBe('1500 mm');
   });
 });
 
